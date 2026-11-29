@@ -80,6 +80,15 @@ button{cursor:pointer;border:0;background:none}
 .prop .btns .ok{background:var(--green);color:#fff;flex:1 1 100%;font-size:19px;padding:13px}
 .prop.done{border-style:solid;border-color:var(--green);opacity:.75}
 .prop.no{border-color:#ccc;opacity:.5}
+.split{background:#fff8e1;border:2px solid #f2d48a;border-radius:14px;padding:10px;margin:0 0 10px}
+.split .sh{font-weight:800;line-height:1.35;white-space:pre-line}
+.split .tg{margin-top:8px;padding:8px 12px;border-radius:10px;font-weight:800;font-size:15px;background:#fff;border:2px solid #f2d48a}
+.split .pl{margin-top:6px}
+.split .pi{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f3e3bd}
+.split .pi .pn{flex:1;min-width:0;font-weight:700;font-size:15px;line-height:1.2}
+.split .pi .pp{font-weight:800;font-size:15px}
+.split .pi button{flex:none;min-width:96px;padding:6px 8px;border-radius:10px;font-weight:800;font-size:14px;background:#e8f7ef;color:#16794a}
+.split .pi button.yoan{background:#ffe08a;color:#6b4a00}
 .up{color:var(--red)} .down{color:var(--green)}
 
 /* ---------- Atajos y barra ---------- */
@@ -1047,8 +1056,46 @@ function addMsg(who, text, img) {
 }
 const scrollChat = () => { const p = $("#chat"); requestAnimationFrame(() => p.scrollTop = p.scrollHeight); };
 
+/* ---------- Recibo: separar lo que es solo de Yoan (las perras, etc.) ---------- */
+const PERRO_RE = /(\bdog|dogtoy|\bpup|puppy|\bpet\b|pedigree|purina|kibble|perr[oa]s?\b|\bcanin|\bpc tc\b|\bpc cmp\b|vibrant life|poop|waste bag|120ct bags|milk.?bone|beggin|greenies|dentastix|rawhide)/i;
+const esPerro = it => PERRO_RE.test(`${it.c || ""} ${it.n || ""}`);
+const fechaCorta = f => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ""); return x ? `${+x[3]} ${MESES[+x[2] - 1]}` : ""; };
+// Reparte el impuesto solo entre lo que paga impuesto (en Walmart, lo que NO tiene "F").
+function splitRec(R) {
+  const items = R.items || [], sumP = a => a.reduce((s, i) => s + (Number(i.p) || 0), 0);
+  const all = sumP(items), total = round2(Number(R.total) || all);
+  const tax = Math.max(0, total - all > 0.004 ? total - all : (Number(R.tax) || 0));
+  const known = items.some(i => i.imp === true || i.imp === false);
+  const taxed = known ? items.filter(i => i.imp) : items;
+  const tTot = sumP(taxed), yTaxed = sumP(taxed.filter(i => i.de === "yoan"));
+  const yoan = round2(sumP(items.filter(i => i.de === "yoan")) + (tTot > 0 ? tax * yTaxed / tTot : 0));
+  return { total, yoan, casa: round2(total - yoan), perro: items.some(i => i.de === "yoan" && esPerro(i)) };
+}
+
 function propCard(m) {
   const card = document.createElement("div"); card.className = "prop";
+  const R = m._recibo && m._recibo.items && m._recibo.items.length ? m._recibo : null;
+  let split = null;
+  if (R) {
+    R.items.forEach(it => { if (it.de !== "yoan" && it.de !== "casa") it.de = esPerro(it) ? "yoan" : "casa"; });
+    split = document.createElement("div"); split.className = "split";
+    const sh = document.createElement("div"); sh.className = "sh";
+    const tg = document.createElement("button"); tg.type = "button"; tg.className = "tg";
+    const pl = document.createElement("div"); pl.className = "pl"; pl.hidden = true;
+    const lbl = () => tg.textContent = pl.hidden ? "✏️ Elegir qué es solo mío" : "🔼 Listo";
+    tg.onclick = () => { pl.hidden = !pl.hidden; lbl(); };
+    for (const it of R.items) {
+      const row = document.createElement("div"); row.className = "pi";
+      const pn = document.createElement("div"); pn.className = "pn"; pn.textContent = (esPerro(it) ? "🐶 " : "") + (it.n || it.c);
+      const pp = document.createElement("div"); pp.className = "pp"; pp.textContent = money(it.p);
+      const b = document.createElement("button"); b.type = "button";
+      const paint = () => { b.className = it.de === "yoan" ? "yoan" : ""; b.textContent = it.de === "yoan" ? "🧔 Solo Yoan" : "🏠 De los dos"; };
+      b.onclick = () => { it.de = it.de === "yoan" ? "casa" : "yoan"; paint(); draw(); };
+      paint(); row.append(pn, pp, b); pl.appendChild(row);
+    }
+    split._sh = sh; split.append(sh, tg, pl); lbl();
+  }
+  const sp = () => (R && m.tipo === "medias") ? splitRec(R) : null;
   const ln = document.createElement("div"); ln.className = "ln";
   const ef = document.createElement("div"); ef.className = "ef";
   const btns = document.createElement("div"); btns.className = "btns";
@@ -1058,7 +1105,19 @@ function propCard(m) {
   const no = document.createElement("button"); no.type = "button"; no.textContent = "✖️ No";
   const draw = () => {
     ln.textContent = `${m.cat || catFor(m)} ${lineOf(m)}`;
-    const e = effectOf(deltaOf(m)); ef.textContent = e.t; ef.className = "ef " + e.c;
+    const s = sp();
+    let dl = deltaOf(m);
+    if (s && s.yoan > 0) {
+      dl = round2(deltaOf({ tipo: "medias", pago: m.pago, monto: s.casa })) + (m.pago === "arelis" ? s.yoan : 0);
+      ln.textContent = `${m.cat || catFor(m)} ${m.pago === "yoan" ? "Yoan pagó" : "La Tía pagó"} ${money(s.total)}`;
+    }
+    const e = effectOf(dl); ef.textContent = e.t; ef.className = "ef " + e.c;
+    if (split) {
+      split.style.display = m.tipo === "medias" ? "" : "none";
+      if (s) split._sh.textContent = s.yoan > 0
+        ? `🏠 De los dos: ${money(s.casa)} → ${money(s.casa / 2)} cada uno\n${s.perro ? "🐶 Lo de las perras" : "🧔 Lo que es solo de Yoan"}: ${money(s.yoan)} (no se le cobra a la Tía${m.pago === "arelis" ? ", Yoan se lo paga completo" : ""})`
+        : "🏠 Todo el recibo es de los dos";
+    }
     flip.textContent = "🔄 Es al revés";
     half.textContent = m.tipo === "medias" ? "🎁 Es todo del otro" : "🛒 Es a medias";
     half.style.display = m.tipo === "pago" ? "none" : "";
@@ -1069,7 +1128,18 @@ function propCard(m) {
   no.onclick = () => { card.classList.add("no"); btns.remove(); };
   ok.onclick = async () => {
     ok.disabled = true; ok.textContent = "Guardando…";
-    const row = await saveMov(m);
+    const s = sp();
+    let row;
+    if (s && s.yoan > 0) {
+      const lo = s.perro ? "lo de las perras" : "lo de Yoan", cuando = `${R.tienda || "Recibo"} ${fechaCorta(m.fecha)}`;
+      row = await saveMov(Object.assign({}, m, { monto: s.casa, desc: `${cuando}: lo de la casa (a medias, sin ${lo})`.slice(0, 80) }));
+      if (row && m.pago === "arelis") await saveMov({ tipo: "completo", pago: "arelis", monto: s.yoan, fecha: m.fecha, cat: s.perro ? "🐶" : "🧾",
+        desc: `${s.perro ? "🐶 " : ""}${cuando}: ${lo} (solo Yoan, fuera de la cuenta de la casa)`.slice(0, 80) });
+      if (row) {
+        R.items = R.items.map(i => i.de === "yoan" ? Object.assign({}, i, { n: `${esPerro(i) ? "🐶 " : ""}${i.n} (solo Yoan)` }) : i);
+        R.nota = `Pagó ${m.pago === "arelis" ? "la Tía" : "Yoan"}. ${s.perro ? "Lo de las perras 🐶" : "Lo que es solo de Yoan"} (${money(s.yoan)} con su impuesto) se sacó de la cuenta de la casa${m.pago === "arelis" ? " y Yoan lo paga completo" : ""}. Lo de la casa (${money(s.casa)}) va a medias: ${money(s.casa / 2)} cada uno.`;
+      }
+    } else row = await saveMov(m);
     if (row) { card.classList.add("done"); btns.remove(); const d = document.createElement("div"); d.textContent = m._recibo ? "✅ Anotado y recibo guardado en 🛒 Compras" : "✅ Anotado"; d.style.fontWeight = 800; d.style.color = "var(--green)"; card.appendChild(d); await saveReciboFromCard(m, row, "cuenta"); }
     else { ok.disabled = false; ok.textContent = "✅ Anotar"; }
   };
@@ -1080,7 +1150,7 @@ function propCard(m) {
     btns.appendChild(only);
     ln.after && setTimeout(() => { const info = document.createElement("div"); info.style.cssText = "font-size:14px;color:var(--mute);margin:-4px 0 8px;font-weight:700"; info.textContent = `🧾 Recibo con ${m._recibo.items.length} productos${m._recibo.items.length ? "" : " (no pude leer los productos, solo el total)"}`; ef.after(info); });
   }
-  card.append(ln, ef, btns); draw();
+  card.append(ln, ef); if (split) card.appendChild(split); card.appendChild(btns); draw();
   $("#msgs").appendChild(card); scrollChat();
 }
 
@@ -1110,11 +1180,13 @@ Cada movimiento tiene:
 Costumbres de esta casa:
 - Los cigarros son de Yoan. Si Yoan dice "gasté/cogí X en cigarros, anótamelo", se lo debe a la Tía: tipo "completo", pago "arelis".
 - "Le pagué 120 a la Tía" (dice Yoan) → tipo "pago", pago "yoan". "Yoan me dio 50" (dice Arelis) → pago "yoan".
-- "Pagué el mercado, 84" → "medias", pago = quien habla. Recibo de supermercado sin más contexto → "medias", pago = quien habla, monto = TOTAL del recibo.
+- "Pagué el mercado, 84" → "medias", pago = quien habla.
+- Yoan casi siempre paga con la TARJETA DE LA TÍA. Recibo de supermercado sin más contexto → "medias", pago = "arelis", monto = TOTAL del recibo (aunque lo mande Yoan).
+- Las perras son de Yoan, NO de la Tía: comida de perro, premios, juguetes de perro, bolsitas para recoger, etc. son solo de Yoan (la app las separa sola con los productos del recibo).
 - Si preguntan cuánto se debe o por el historial, responde con los datos de arriba y movimientos vacío.
 - Si no está claro quién pagó, elige lo más probable y dilo en la respuesta (la persona puede voltearlo en la tarjeta).
 
-Si te mandan la FOTO DE UN RECIBO, además del movimiento añade "recibo" con TODOS los productos: {"tienda":"Walmart","fecha":"YYYY-MM-DD","subtotal":0,"tax":0,"total":0,"items":[{"c":"código tal cual sale en el recibo","n":"nombre claro en español","p":precio}]}. Las líneas "VOIDED ENTRY" sin precio no cuentan. El movimiento del recibo es "medias" por el TOTAL.
+Si te mandan la FOTO DE UN RECIBO, además del movimiento añade "recibo" con TODOS los productos: {"tienda":"Walmart","fecha":"YYYY-MM-DD","subtotal":0,"tax":0,"total":0,"items":[{"c":"código tal cual sale en el recibo","n":"nombre claro en español","p":precio,"imp":true o false,"de":"casa" o "yoan"}]}. "imp" = true si ese producto paga impuesto (en Walmart: los que NO tienen la letra F al lado). "de" = "yoan" si es para las perras (comida de perro, juguetes, bolsitas) u otra cosa solo de Yoan; si no, "casa". Las líneas "VOIDED ENTRY" sin precio no cuentan. El movimiento del recibo es "medias" por el TOTAL.
 
 Responde SOLO con JSON así:
 {"respuesta":"texto corto (1-2 frases) para la persona","movimientos":[{"desc":"Mercado","monto":84,"tipo":"medias","pago":"arelis","fecha":"${today()}","cat":"🛒"}]}`;
@@ -1214,7 +1286,7 @@ async function send(text, file) {
           movs[0]._recibo = {
             tienda: String(rr && rr.tienda || movs[0].desc || "Tienda").slice(0, 60), fecha: (rr && /^\d{4}-\d{2}-\d{2}$/.test(rr.fecha || "")) ? rr.fecha : movs[0].fecha,
             subtotal: rr && rr.subtotal != null ? Number(rr.subtotal) : null, tax: rr && rr.tax != null ? Number(rr.tax) : null, total: Number(rr && rr.total) || movs[0].monto,
-            items: (rr && Array.isArray(rr.items) ? rr.items : []).map(i => ({ c: String(i.c || ""), n: String(i.n || i.c || ""), p: Number(i.p) || 0 })), fotos: [fileB64]
+            items: (rr && Array.isArray(rr.items) ? rr.items : []).map(i => ({ c: String(i.c || ""), n: String(i.n || i.c || ""), p: Number(i.p) || 0, imp: typeof i.imp === "boolean" ? i.imp : undefined, de: i.de === "yoan" ? "yoan" : i.de === "casa" ? "casa" : undefined })).filter(i => i.p > 0), fotos: [fileB64]
           };
         }
         addMsg("bot", resp); movs.forEach(m => propCard(m));
@@ -1230,7 +1302,7 @@ async function send(text, file) {
       const hint = text ? localParse(text + " " + (total || "")) : null;
       if (!total) { addMsg("bot", "No pude leer el total 😅. Escríbeme cuánto fue, ej: \"pagué el mercado, 84\""); return; }
       addMsg("bot", `Leí el recibo de ${store}: total ${money(total)} 🧾. Revisa 👇`);
-      const pm = Object.assign({ desc: store || "Mercado", monto: total, tipo: "medias", pago: S.yo, fecha: pr.fecha || today() }, hint || {}, { monto: total });
+      const pm = Object.assign({ desc: store || "Mercado", monto: total, tipo: "medias", pago: "arelis", fecha: pr.fecha || today() }, hint || {}, { monto: total });
       pm._recibo = { tienda: /walmart/i.test(ocrText || "") ? "Walmart" : (store || "Tienda"), fecha: pm.fecha, subtotal: pr.subtotal, tax: pr.tax, total, items: pr.items, fotos: fileB64 ? [fileB64] : [] };
       propCard(pm);
       return;
@@ -1685,16 +1757,16 @@ $("#cAdd").onclick = () => { showTab("chat"); $("#file").click(); };
 function parseReceiptText(text) {
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
   const skip = /(sub\s*-?\s*total|\btotal\b|\btax|tend|change|debit|credit|visa|mcard|cash|items sold|ref ?#|\baid\b|terminal|appr|network|survey|thank|walmart|supercenter|mgr|st# ?\d|tc# ?\d|pay from|purchase|signature|verified|low prices|scan|delivery|voided|you saved)/i;
-  const items = []; let pend = null, subtotal = null, tax = null, fecha = null;
+  const items = []; let pend = null, pendImp = true, subtotal = null, tax = null, fecha = null;
   for (const l of lines) {
     let m;
     if ((m = l.match(/sub\s*-?\s*total\D*(\d+[.,]\d{2})/i))) subtotal = parseFloat(m[1].replace(",", "."));
     else if ((m = l.match(/\btax\d?\b.*?(\d+[.,]\d{2})\s*$/i))) tax = parseFloat(m[1].replace(",", "."));
     if (!fecha && (m = l.match(/\b(\d{2})\/(\d{2})\/(\d{2})\b/))) fecha = `20${m[3]}-${m[1]}-${m[2]}`;
     if (skip.test(l)) { pend = null; continue; }
-    if ((m = l.match(/^([A-Z][A-Z0-9 \/&.'-]{1,22}?)\s+\d{5,}\S*\s*[A-Z]?\s+(\d{1,4}[.,]\d{2})\s*[A-Z]?$/i))) { items.push({ c: m[1].trim(), n: m[1].trim(), p: parseFloat(m[2].replace(",", ".")) }); pend = null; continue; }
-    if ((m = l.match(/^([A-Z][A-Z0-9 \/&.'-]{1,22}?)\s+\d{5,}\S*\s*[A-Z]?$/i))) { pend = m[1].trim(); continue; }
-    if (pend && (m = l.match(/(?:lb|for).*?(\d{1,4}[.,]\d{2})\s*[A-Z]?$/i))) { items.push({ c: pend, n: pend, p: parseFloat(m[1].replace(",", ".")) }); pend = null; }
+    if ((m = l.match(/^([A-Z0-9][A-Z0-9 \/&.'-]{1,22}?)\s+\d{5,}\S*?\s*([A-Z])?\s+(\d{1,4}[.,]\d{2})\s*[A-Z]?$/i))) { items.push({ c: m[1].trim(), n: m[1].trim(), p: parseFloat(m[3].replace(",", ".")), imp: !/^f$/i.test(m[2] || "") }); pend = null; continue; }
+    if ((m = l.match(/^([A-Z0-9][A-Z0-9 \/&.'-]{1,22}?)\s+\d{5,}\S*?\s*([A-Z])?$/i))) { pend = m[1].trim(); pendImp = !/^f$/i.test(m[2] || ""); continue; }
+    if (pend && (m = l.match(/(?:lb|for).*?(\d{1,4}[.,]\d{2})\s*[A-Z]?$/i))) { items.push({ c: pend, n: pend, p: parseFloat(m[1].replace(",", ".")), imp: pendImp }); pend = null; }
   }
   return { items, subtotal, tax, fecha };
 }
