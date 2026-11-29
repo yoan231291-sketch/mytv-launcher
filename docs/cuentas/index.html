@@ -199,6 +199,13 @@ body.tv #balAmt{font-size:52px}
 .drow .rc{font-size:13px;font-weight:800;color:#1f5fbf;padding:2px 0;display:inline-block}
 #dPaySel{background:#1f8f5a}
 #dPaySel.ask{background:var(--red)}
+.dquick{background:#eafbf1;border:2px solid #9fdcb9;border-radius:16px;padding:12px;margin:10px 0}
+.dquick .q{font-weight:800;font-size:17px;margin-bottom:8px}
+.dquick .qr{display:flex;gap:8px}
+.dquick input{flex:1;min-width:0;height:54px;border-radius:14px;border:2px solid #9fdcb9;padding:0 14px;font-size:22px;font-weight:800;background:#fff}
+.dquick button{flex:none;padding:0 18px;border-radius:14px;font-weight:800;font-size:18px;background:var(--green);color:#fff}
+.dquick button.ask{background:#e58a1f}
+.dquick .pv{margin-top:8px;font-weight:800;line-height:1.35;min-height:1.3em}
 .dhelp{font-size:14px;font-weight:700;color:var(--mute);margin:-4px 0 6px}
 .dsum{display:flex;justify-content:space-between;font-weight:800;font-size:18px;padding:10px 4px;border-top:2px dashed var(--line);margin-top:6px}
 
@@ -416,6 +423,11 @@ body.tv #balAmt{font-size:52px}
     <h3 id="dTitle"></h3>
     <div id="dTotal"></div>
     <div id="dSince"></div>
+    <div id="dQuick" class="dquick">
+      <div class="q" id="dQq">💵 ¿Cuánto le pagaste?</div>
+      <div class="qr"><input id="dAmt" type="text" inputmode="decimal" placeholder="Ej: 100" autocomplete="off"><button type="button" id="dAmtOk">Pagar</button></div>
+      <div class="pv" id="dAmtPrev"></div>
+    </div>
     <div id="dList"></div>
     <button type="button" class="big" id="dPaySel" style="display:none"></button>
     <button type="button" class="big" id="dPay">💵 Anotar un pago</button>
@@ -1112,6 +1124,11 @@ function propCard(m) {
       ln.textContent = `${m.cat || catFor(m)} ${m.pago === "yoan" ? "Yoan pagó" : "La Tía pagó"} ${money(s.total)}`;
     }
     const e = effectOf(dl); ef.textContent = e.t; ef.className = "ef " + e.c;
+    if (m.tipo === "pago" && S.loaded) {
+      const nb = round2(balance() + dl);
+      ef.textContent += Math.abs(nb) < 0.005 ? "\n🎉 Quedan a mano" : `\nQueda: ${nb > 0 ? "Yoan le debe a la Tía" : "la Tía le debe a Yoan"} ${money(nb)}`;
+      ef.style.whiteSpace = "pre-line";
+    }
     if (split) {
       split.style.display = m.tipo === "medias" ? "" : "none";
       if (s) split._sh.textContent = s.yoan > 0
@@ -1180,6 +1197,7 @@ Cada movimiento tiene:
 Costumbres de esta casa:
 - Los cigarros son de Yoan. Si Yoan dice "gasté/cogí X en cigarros, anótamelo", se lo debe a la Tía: tipo "completo", pago "arelis".
 - "Le pagué 120 a la Tía" (dice Yoan) → tipo "pago", pago "yoan". "Yoan me dio 50" (dice Arelis) → pago "yoan".
+- "Pagué 100", "abono 100", "te mandé 100", "le di 100" SIN decir de qué compra o bill es → es un PAGO A LA DEUDA: tipo "pago", pago = quien habla (si habla Yoan, pago "yoan"). En la respuesta di cuánto queda debiendo después del pago (saldo actual menos el pago).
 - "Pagué el mercado, 84" → "medias", pago = quien habla.
 - Yoan casi siempre paga con la TARJETA DE LA TÍA. Recibo de supermercado sin más contexto → "medias", pago = "arelis", monto = TOTAL del recibo (aunque lo mande Yoan).
 - Las perras son de Yoan, NO de la Tía: comida de perro, premios, juguetes de perro, bolsitas para recoger, etc. son solo de Yoan (la app las separa sola con los productos del recibo).
@@ -1224,6 +1242,12 @@ function localParse(text) {
   if (/(me pag[oó]|me dio|me mand[oó]|me abon[oó])/.test(t)) return { tipo: "pago", pago: ot, monto, desc: "Pago" };
   if (/(le pagu[eé]|te pagu[eé]|le di |te di |le mand[eé]|te mand[eé]|abon[eé]|pagu[eé] a)/.test(t)) return { tipo: "pago", pago: me, monto, desc: "Pago" };
   if (/cigarr/.test(t)) return { tipo: "completo", pago: "arelis", monto, desc: (nums.length > 1 ? nums[0] + " " : "") + "cigarros".replace(/^/, nums.length > 1 && nums[0] > 1 ? "cajas de " : "caja de ") };
+  // "pagué 100", "abono de 100", "le mandé 100": si no dice de qué es, es un pago a la deuda
+  if (!found && !/(mercado|walmart|kroger|aldi|tienda|recibo|compr|bill|cuenta de|factura|medias|mitad)/.test(t)
+      && /(\bpagu[eé](?![a-z])|\babon[eéo]|\bmand[eé](?![a-z])|\bdeposit|\bzelle|\btransfer|\bpago\b|\bdi\b)/.test(t)) {
+    const pagoQuien = /(me pag[oó]|me dio|me mand[oó]|me abon[oó])/.test(t) ? ot : me;
+    return { tipo: "pago", pago: pagoQuien, monto, desc: pagoQuien === "yoan" ? "Pago a la Tía" : "Pago a Yoan" };
+  }
   if (/(te tengo|te debo|le debo|le tengo)/.test(t)) return { tipo: "completo", pago: ot, monto, desc };
   if (/(me debes|me debe)/.test(t)) return { tipo: "completo", pago: me, monto, desc };
   let pago = me;
@@ -1851,6 +1875,37 @@ function openDeudas(keepSel) {
       toast(`✅ Pago anotado: ${money(sum)}`, () => removeMov(row, true));
       S.dsel = new Set(); openDeudas(true);
     } catch (e) { writeErr(e); } finally { paySel.disabled = false; }
+  };
+  /* ---- Pago rápido: escribe cuánto pagaste y se resta de la deuda (primero a lo más viejo) ---- */
+  const quick = $("#dQuick"), amt = $("#dAmt"), qOk = $("#dAmtOk"), prev = $("#dAmtPrev");
+  const payer = owe > 0 ? "yoan" : "arelis";
+  quick.style.display = Math.abs(b) < 0.005 ? "none" : "";
+  $("#dQq").textContent = payer === "yoan" ? (S.yo === "yoan" ? "💵 ¿Cuánto le pagaste a la Tía?" : "💵 ¿Cuánto te pagó Yoan?") : (S.yo === "arelis" ? "💵 ¿Cuánto le pagaste a Yoan?" : "💵 ¿Cuánto te pagó la Tía?");
+  if (!keepSel) amt.value = "";
+  const qVal = () => round2(parseFloat(String(amt.value).replace(/[$\s]/g, "").replace(",", ".")) || 0);
+  const qDraw = () => {
+    const v = qVal(); qOk.classList.remove("ask"); delete qOk.dataset.ok; qOk.textContent = "Pagar";
+    if (!(v > 0)) { prev.textContent = ""; return; }
+    const left = round2(Math.abs(b) - v), deudor = payer === "yoan" ? "Yoan" : "La Tía";
+    prev.textContent = Math.abs(left) < 0.005 ? "🎉 ¡Con eso quedan a mano!"
+      : left > 0 ? `${deudor} queda debiendo ${money(left)}`
+      : `⚠️ Es ${money(-left)} más de lo que se debe: ${payer === "yoan" ? "la Tía" : "Yoan"} quedaría debiéndole ${money(-left)}`;
+  };
+  amt.oninput = qDraw; qDraw();
+  amt.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); qOk.click(); } };
+  qOk.onclick = async () => {
+    const v = qVal();
+    if (!(v > 0 && v < 100000)) { amt.focus(); prev.textContent = "Escribe cuánto fue 👆"; return; }
+    if (qOk.dataset.ok !== "1") { qOk.dataset.ok = "1"; qOk.classList.add("ask"); qOk.textContent = "¿Seguro?"; clearTimeout(S._qT); S._qT = setTimeout(qDraw, 6000); return; }
+    qOk.disabled = true; qOk.textContent = "…";
+    try {
+      const row = await api("add", { mov: { fecha: today(), desc: payer === "yoan" ? "Pago a la Tía" : "Pago a Yoan", monto: v, tipo: "pago", pago: payer, cat: "💵", por: S.yo } });
+      row.cubre = Array.isArray(row.cubre) ? row.cubre : [];
+      S.movs.push(row); afterChange([{ d: row }]);
+      const nb = balance();
+      toast(`✅ Pago de ${money(v)} anotado · ${Math.abs(nb) < 0.005 ? "¡a mano! 🎉" : (nb > 0 ? "Yoan debe " : "La Tía debe ") + money(nb)}`, () => removeMov(row, true));
+      amt.value = ""; openDeudas(true);
+    } catch (e) { writeErr(e); } finally { qOk.disabled = false; qDraw(); }
   };
   $("#dPay").textContent = owe > 0 ? "💵 Anotar otro pago de Yoan" : "💵 Anotar otro pago de la Tía";
   $("#dPay").onclick = () => { $("#dsheet").classList.remove("on"); openSheet(); MF.tipo = "pago"; MF.pago = owe > 0 ? "yoan" : "arelis"; $("#mDesc").value = "Pago"; drawSheet(); };
