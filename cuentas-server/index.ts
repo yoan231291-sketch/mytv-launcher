@@ -79,22 +79,34 @@ function parseJsonReply(text: string) {
   try { return JSON.parse(text.slice(s, e + 1)); } catch { return { respuesta: text.slice(0, 500), movimientos: [] }; }
 }
 // Gemini (Google, tiene plan gratis). Se usa si existe GEMINI_API_KEY.
-async function askGemini(key: string, system: string, messages: any[], image: string | null) {
+async function askGemini(key: string, system: string, messages: any[], image: string | null, prefer = "") {
   const contents = messages.map((m: any, i: number) => {
     const parts: any[] = [{ text: typeof m.content === "string" ? m.content : "" }];
     if (image && i === messages.length - 1) parts.unshift({ inline_data: { mime_type: "image/jpeg", data: image } });
     return { role: m.role === "assistant" ? "model" : "user", parts };
   });
-  const req = { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8000, temperature: 0.2 } };
-  for (const model of [Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(req),
-    });
-    if (r.status === 404) continue;
-    if (!r.ok) { const t = await r.text(); console.error("gemini", model, r.status, t.slice(0, 300)); if (r.status === 429) return { noai: true, limit: true }; continue; }
-    const j = await r.json();
-    const text = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("");
-    if (text) return parseJsonReply(text);
+  const base = { responseMimeType: "application/json", maxOutputTokens: 8000, temperature: 0.2 };
+  const MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"];
+  const order = [...new Set([prefer, Deno.env.get("GEMINI_MODEL") || "", ...MODELS].filter(m => MODELS.includes(m) || m === Deno.env.get("GEMINI_MODEL")))];
+  for (const model of order) {
+    // Sin "pensar" responde mucho más rápido; si el modelo no acepta ese ajuste, se repite sin él
+    for (const think of [true, false]) {
+      const req = { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: think ? { ...base, thinkingConfig: { thinkingBudget: 0 } } : base };
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(req),
+          signal: AbortSignal.timeout(image ? 40000 : 20000),
+        });
+      } catch (e) { console.error("gemini timeout", model, String(e)); break; }
+      if (r.status === 404) break;
+      if (r.status === 400 && think) { console.error("gemini sin thinkingBudget", model, (await r.text()).slice(0, 200)); continue; }
+      if (!r.ok) { const t = await r.text(); console.error("gemini", model, r.status, t.slice(0, 300)); if (r.status === 429) return { noai: true, limit: true }; break; }
+      const j = await r.json();
+      const text = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("");
+      if (text) return { ...parseJsonReply(text), _m: model };
+      break;
+    }
   }
   return { noai: true };
 }
@@ -114,7 +126,7 @@ async function ask(body: any) {
   while (messages.length && messages[0].role !== "user") messages.shift();
   if (!messages.length || messages[messages.length - 1].role !== "user") return { error: "turnos" };
   const img = typeof body.image === "string" && body.image.length < 4_000_000 && /^[A-Za-z0-9+/=]+$/.test(body.image) ? body.image : null;
-  if (gkey) return await askGemini(gkey, String(body.system || "").slice(0, 12000), messages, img);
+  if (gkey) return await askGemini(gkey, String(body.system || "").slice(0, 12000), messages, img, String(body.prefer || ""));
   if (img) {
     const last = messages[messages.length - 1];
     last.content = [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } }, { type: "text", text: last.content }];

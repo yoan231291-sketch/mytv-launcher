@@ -1069,8 +1069,15 @@ function addMsg(who, text, img) {
 const scrollChat = () => { const p = $("#chat"); requestAnimationFrame(() => p.scrollTop = p.scrollHeight); };
 
 /* ---------- Recibo: separar lo que es solo de Yoan (las perras, etc.) ---------- */
-const PERRO_RE = /(\bdog|dogtoy|\bpup|puppy|\bpet\b|pedigree|purina|kibble|perr[oa]s?\b|\bcanin|\bpc tc\b|\bpc cmp\b|vibrant life|poop|waste bag|120ct bags|milk.?bone|beggin|greenies|dentastix|rawhide)/i;
-const esPerro = it => PERRO_RE.test(`${it.c || ""} ${it.n || ""}`);
+const PERRO_RE = /(\bdog|dogtoy|\bpup|puppy|\bpet\b|pedigree|purina|kibble|perr[oa]s?\b|\bcanin|\bpc tc\b|\bpc cmp\b|\bchow\b|vibrant life|poop|waste bag|120ct bags|milk.?bone|beggin|greenies|dentastix|rawhide)/i;
+// Se decide por lo impreso en el recibo (siempre igual): el nombre corto ("PC TC 15LB") o el código de barras
+// de marcas de perros (Purina 017800…, Vibrant Life 681131…). El nombre que pone la IA solo cuenta sin lo que va entre paréntesis.
+const PERRO_UPC = /^0?(17800|681131)/;
+const esPerro = it => {
+  const c = String(it.c || "").trim();
+  if (/^\d{8,}$/.test(c)) { if (PERRO_UPC.test(c)) return true; return PERRO_RE.test(String(it.n || "").replace(/\(.*?\)/g, "")); }
+  return PERRO_RE.test(c || String(it.n || "").replace(/\(.*?\)/g, ""));
+};
 const fechaCorta = f => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ""); return x ? `${+x[3]} ${MESES[+x[2] - 1]}` : ""; };
 // Reparte el impuesto solo entre lo que paga impuesto (en Walmart, lo que NO tiene "F").
 function splitRec(R) {
@@ -1079,8 +1086,11 @@ function splitRec(R) {
   const tax = Math.max(0, total - all > 0.004 ? total - all : (Number(R.tax) || 0));
   const known = items.some(i => i.imp === true || i.imp === false);
   const taxed = known ? items.filter(i => i.imp) : items;
-  const tTot = sumP(taxed), yTaxed = sumP(taxed.filter(i => i.de === "yoan"));
-  const yoan = round2(sumP(items.filter(i => i.de === "yoan")) + (tTot > 0 ? tax * yTaxed / tTot : 0));
+  const tTot = sumP(taxed), yTaxed = sumP(taxed.filter(i => i.de === "yoan")), ySum = sumP(items.filter(i => i.de === "yoan"));
+  // Lo de Yoan (perras, cigarros) no es comida: en Indiana siempre paga 7% de impuesto.
+  // Así no depende de que la IA marque bien la "F" de cada renglón.
+  const yTax = ySum > 0 ? Math.min(tax, ySum * 0.07) : 0; void yTaxed; void tTot; void known;
+  const yoan = round2(ySum + yTax);
   return { total, yoan, casa: round2(total - yoan), perro: items.some(i => i.de === "yoan" && esPerro(i)) };
 }
 
@@ -1089,7 +1099,11 @@ function propCard(m) {
   const R = m._recibo && m._recibo.items && m._recibo.items.length ? m._recibo : null;
   let split = null;
   if (R) {
-    R.items.forEach(it => { if (it.de !== "yoan" && it.de !== "casa") it.de = esPerro(it) ? "yoan" : "casa"; });
+    R.items.forEach(it => {
+      it.de = esPerro(it) ? "yoan" : "casa";
+      // si es de perro pero la IA le puso otro nombre (ej. "Carne"), que se entienda
+      if (it.de === "yoan" && !PERRO_RE.test(String(it.n || "").replace(/\(.*?\)/g, ""))) it.n = "Producto para las perras";
+    });
     split = document.createElement("div"); split.className = "split";
     const sh = document.createElement("div"); sh.className = "sh";
     const tg = document.createElement("button"); tg.type = "button"; tg.className = "tg";
@@ -1204,7 +1218,7 @@ Costumbres de esta casa:
 - Si preguntan cuánto se debe o por el historial, responde con los datos de arriba y movimientos vacío.
 - Si no está claro quién pagó, elige lo más probable y dilo en la respuesta (la persona puede voltearlo en la tarjeta).
 
-Si te mandan la FOTO DE UN RECIBO, además del movimiento añade "recibo" con TODOS los productos: {"tienda":"Walmart","fecha":"YYYY-MM-DD","subtotal":0,"tax":0,"total":0,"items":[{"c":"código tal cual sale en el recibo","n":"nombre claro en español","p":precio,"imp":true o false,"de":"casa" o "yoan"}]}. "imp" = true si ese producto paga impuesto (en Walmart: los que NO tienen la letra F al lado). "de" = "yoan" si es para las perras (comida de perro, juguetes, bolsitas) u otra cosa solo de Yoan; si no, "casa". Las líneas "VOIDED ENTRY" sin precio no cuentan. El movimiento del recibo es "medias" por el TOTAL.
+Si te mandan la FOTO DE UN RECIBO, además del movimiento añade "recibo" con TODOS los productos: {"tienda":"Walmart","fecha":"YYYY-MM-DD","subtotal":0,"tax":0,"total":0,"items":[{"c":"nombre corto tal cual está impreso en el recibo (ej. PC TC 15LB), NO el número de código de barras","n":"nombre claro en español","p":precio,"imp":true o false,"de":"casa" o "yoan"}]}. "imp" = true si ese producto paga impuesto (en Walmart: los que NO tienen la letra F al lado). "de" = "yoan" si es para las perras (comida de perro, juguetes, bolsitas) u otra cosa solo de Yoan; si no, "casa". Las líneas "VOIDED ENTRY" sin precio no cuentan. El movimiento del recibo es "medias" por el TOTAL.
 
 Responde SOLO con JSON así:
 {"respuesta":"texto corto (1-2 frases) para la persona","movimientos":[{"desc":"Mercado","monto":84,"tipo":"medias","pago":"arelis","fecha":"${today()}","cat":"🛒"}]}`;
@@ -1292,13 +1306,24 @@ async function send(text, file) {
   if ((!text && !file) || S.busy) return;
   addMsg("me", text || "📷 Te mando el recibo", file);
   if (!file && /^(¿)?\s*cu[aá]nto\s+(le\s+)?(debo|me debe|debe|nos debemos)/i.test(text)) { addMsg("bot", localAnswer()); return; }
+  // Frases sencillas (un solo número): se entienden al momento en el teléfono, sin esperar a la IA
+  if (!file && text.length <= 60 && (text.match(/\d+(?:[.,]\d+)?/g) || []).length === 1) {
+    const lm = localParse(text);
+    if (lm) {
+      lm.fecha = today(); lm.cat = lm.cat || catFor(lm);
+      const resp = lm.tipo === "pago" ? "¡Listo! Revisa y toca ✅ Anotar 👇" : "Así lo entendí 👇 Si está al revés, toca 🔄.";
+      addMsg("bot", resp); propCard(lm);
+      S.turns.push({ role: "user", content: text }, { role: "assistant", content: resp + " (Propuse: " + lineOf(lm) + ")" });
+      return;
+    }
+  }
   S.busy = true; $("#send").disabled = true;
   const th = addMsg("bot", file ? "Leyendo el recibo" : "Pensando"); th.classList.add("think");
   let fileB64 = null;
   const userTurn = (file ? "[La persona mandó una FOTO DE UN RECIBO. Léela: comercio, fecha y TOTAL a pagar.] " : "") + (text || "Anota este recibo.");
   try {
     if (S.ai !== false) {
-      const payload = { system: rules(), turns: [...S.turns.slice(-8), { role: "user", content: userTurn }] };
+      const payload = { system: rules(), turns: [...S.turns.slice(-8), { role: "user", content: userTurn }], prefer: "gemini-flash-lite-latest" }; // el más rápido (~4 s)
       if (file) payload.image = fileB64 || (fileB64 = await shrink(file));
       const r = await api("ask", payload);
       if (r && r.noai) S.ai = false;
