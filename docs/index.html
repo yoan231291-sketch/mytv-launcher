@@ -4,64 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>MyTV Live Cams</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<script>document.write('<script src="cities.js?t='+Math.floor(Date.now()/60000)+'"><\/script>')</script>
+<title>MyTV Arte</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,500&display=swap" rel="stylesheet">
+<script>document.write('<script src="cities.js?t='+Math.floor(Date.now()/60000)+'"><\/script><script src="art.js?t='+Math.floor(Date.now()/60000)+'"><\/script>')</script>
 <style>
-  /* Layout: cámara a pantalla completa; arriba solo ciudad + hora; abajo una fila horizontal de apps */
-  :root { --bg:#000; --fg:#fff; --muted:rgba(255,255,255,.7); --tile:rgba(12,14,20,.55); --tile-on:rgba(255,255,255,.95); --accent:#38bdf8; color-scheme:dark; }
+  /* Fondo: una obra de arte a pantalla completa que cambia sola; abajo una fila de apps que se oculta sola */
+  :root { --bg:#000; --fg:#fff; --muted:rgba(255,255,255,.7); color-scheme:dark; }
   * { box-sizing:border-box; -webkit-user-select:none; user-select:none; font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
   html, body { height:100%; margin:0; background:var(--bg); color:var(--fg); overflow:hidden; }
 
-  /* ---------- Cámara ---------- */
-  #camWrap { position:fixed; inset:0; overflow:hidden; background:#000; }
-  /* Sin transform ni recorte: en Fire TV el video va en una capa aparte; debe quedar justo en 0,0 y del tamaño de la pantalla */
-  #rv { position:absolute; inset:0; width:100vw; height:100vh; object-fit:cover; background:#000; display:none; }
-  body.relay #rv { display:block; }
-  /* Cámaras directas (carreteras de Indiana): video HLS propio, sin YouTube ni el Mac */
-  body.direct #rv { display:block; }
-  body.direct #player { visibility:hidden; }
-  #quadLabels { position:fixed; inset:0; z-index:2; pointer-events:none; display:none; grid-template:1fr 1fr / 1fr 1fr; }
-  #quadLabels.on { display:grid; }
-  #quadLabels div { align-self:end; justify-self:start; margin:0 0 2.2vh 1.6vw; font-size:clamp(13px,1.3vw,26px); font-weight:600; background:rgba(0,0,0,.45); padding:.35em .8em; border-radius:999px; text-shadow:0 1px 6px rgba(0,0,0,.6); }
-  #camWrap iframe, #player { position:absolute; top:0; left:0; width:100vw; height:100vh; pointer-events:none; border:0; transition:opacity .8s ease; }
-  .spinner { width:44px; height:44px; border-radius:50%; border:3px solid rgba(255,255,255,.15); border-top-color:var(--accent); animation:spin 1s linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  /* Pantalla de transición: foto de la cámara mientras arranca, para no ver los controles de YouTube al cargar */
-  #camCover { position:fixed; inset:0; background:#000; overflow:hidden; opacity:1; transition:opacity .9s ease; pointer-events:none; }
-  /* La miniatura es de baja resolución: un leve desenfoque la hace ver como una foto de fondo y no pixelada */
-  #camCover::before { content:""; position:absolute; inset:-30px; background:var(--img, none) center/cover no-repeat; filter:blur(10px) brightness(.85); }
-  #camCover.off { opacity:0; }
-  /* Dibujo que llega desde el teléfono (encima de la cámara, debajo de la hora y los menús) */
+  /* ---------- Obras de arte ---------- */
+  /* Dos capas que se funden. Cada una: la misma obra en miniatura estirada (queda borrosa sola, sin filtros pesados) + la obra completa sin recortar */
+  .art-layer { position:fixed; inset:0; opacity:0; transition:opacity 2.4s ease; background:#000; overflow:hidden; }
+  .art-layer.on { opacity:1; }
+  .art-layer .fill { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.55; }
+  .art-layer .fill + i { position:absolute; inset:0; background:radial-gradient(ellipse at center, rgba(0,0,0,.15), rgba(0,0,0,.6)); }
+  .art-layer .pic { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scale(1); }
+  .art-layer.on .pic { animation:drift 70s linear forwards; }
+  @keyframes drift { to { transform:scale(1.06); } }
+
+  /* Ficha de la obra: aparece unos segundos al cambiar y cuando se muestra el menú */
+  #caption { position:fixed; left:4vw; bottom:6vh; max-width:60vw; z-index:3; pointer-events:none; opacity:0; transition:opacity .9s ease;
+    text-shadow:0 2px 10px rgba(0,0,0,.85), 0 0 30px rgba(0,0,0,.5); }
+  #caption.show { opacity:1; }
+  #caption .t { font-family:'Cormorant Garamond', Georgia, serif; font-style:italic; font-weight:500; font-size:clamp(22px,2.3vw,46px); line-height:1.15; }
+  #caption .a { margin-top:.35em; font-size:clamp(12px,1.05vw,20px); font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:rgba(255,255,255,.85); }
+  body:not(.idle) #caption { bottom:calc(11vh + 12vw); }
+
+  .shade { position:fixed; inset:0; pointer-events:none; transition:opacity .6s; z-index:1;
+    background: linear-gradient(to bottom, rgba(0,0,0,0) 55%, rgba(0,0,0,.7) 100%); }
+  /* Dibujo que llega desde el teléfono */
   #drawing { position:fixed; inset:0; width:100vw; height:100vh; z-index:3; pointer-events:none; transition:opacity .4s; }
   #drawing.hidden { opacity:0; }
-  #camCover .pill { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; align-items:center; gap:.6em;
-    background:rgba(0,0,0,.55); padding:.6em 1.2em; border-radius:999px; font-size:clamp(13px,1.1vw,20px); font-weight:600; letter-spacing:.03em; }
-  #camCover .pill i { width:.6em; height:.6em; border-radius:50%; background:#ef4444; animation:pulse 1.2s ease-in-out infinite; }
-  /* Sombra solo arriba y abajo, para leer sin tapar la cámara */
-  .shade { position:fixed; inset:0; pointer-events:none; transition:opacity .6s;
-    background: linear-gradient(to bottom, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 62%, rgba(0,0,0,.65) 100%); }
 
   /* ---------- Capa de interfaz ---------- */
-  .ui { position:fixed; inset:0; transition:opacity .6s; pointer-events:none; }
+  .ui { position:fixed; inset:0; transition:opacity .6s; pointer-events:none; z-index:2; }
   .ui > * { pointer-events:auto; }
   body.idle .ui, body.idle .shade { opacity:0; }
-
-  .top { position:absolute; top:4.5vh; left:4vw; right:4vw; display:flex; justify-content:space-between; align-items:flex-start; text-shadow:0 1px 8px rgba(0,0,0,.6); }
-  .live { display:none !important; }   /* interfaz limpia: la ciudad solo aparece al cambiarla */
-  .live-old { display:flex; align-items:center; gap:.7em; font-size:clamp(13px,1.15vw,22px); font-weight:600; letter-spacing:.04em; }
-  .live .dot { width:.6em; height:.6em; border-radius:50%; background:#ef4444; box-shadow:0 0 10px #ef4444; animation:pulse 2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity:.35; } }
-  .live .spot { font-weight:400; color:var(--muted); }
-  /* Hora y temperatura de donde está la TV: grandes, en negrita y siempre visibles (también en modo cine) */
-  #local.float { right:auto; transition: left 55s linear, top 55s linear; }
-  #local { position:fixed; top:3.2vh; right:3.5vw; text-align:right; z-index:4; pointer-events:none; line-height:1;
-    text-shadow:0 2px 6px rgba(0,0,0,.75), 0 0 28px rgba(0,0,0,.45); font-variant-numeric:tabular-nums; }
-  #local .lt { font-size:clamp(56px,7.6vw,150px); font-weight:800; letter-spacing:-.03em; }
-  #local .lt small { font-size:.32em; font-weight:700; letter-spacing:0; margin-left:.15em; }
-  #local .lw { margin-top:.12em; font-size:clamp(30px,3.9vw,78px); font-weight:800; letter-spacing:-.01em; }
-  #local .lp { margin-top:.5em; font-size:clamp(12px,1.05vw,20px); font-weight:600; color:rgba(255,255,255,.85); letter-spacing:.05em; text-transform:uppercase; }
-  .live .cam { font-weight:400; color:var(--muted); }
 
   /* Fila de apps estilo Apple TV: mosaicos 16:9, el enfocado se levanta con sombra, brillo y leve inclinación */
   .dock { position:absolute; left:0; right:0; bottom:11vh; display:flex; justify-content:center; align-items:flex-end; gap:2vw; padding:0 4vw; perspective:900px; }
@@ -88,15 +67,6 @@
   .bg-all    { background:linear-gradient(160deg,#4a4a52,#232328) !important; }
   .bg-set    { background:linear-gradient(160deg,#9a9aa2,#5d5d66) !important; }
 
-  /* Aviso de ciudad al cambiar */
-  #cityToast { position:fixed; left:4vw; top:50%; transform:translateY(-50%); font-size:clamp(22px,2.6vw,52px); font-weight:300; text-shadow:0 2px 14px rgba(0,0,0,.7);
-    opacity:0; transition:opacity .4s; pointer-events:none; }
-  #cityToast small { display:block; font-size:.45em; color:var(--muted); margin-top:.3em; font-weight:400; }
-  #cityToast.show { opacity:1; }
-
-  /* Rejillas: ciudades y todas las apps */
-
-  /* ---- QR del Wi-Fi (solo aparece cuando se pide desde el control del teléfono) ---- */
   /* Cuentas Claras a pantalla completa (se abre desde el control del teléfono) */
   #ccTV { position:fixed; inset:0; z-index:12; display:none; background:#fff6ec; }
   #ccTV.open { display:block; animation:wqIn .4s ease both; }
@@ -131,12 +101,6 @@
   .cell small { font-size:clamp(10px,.75vw,14px); color:rgba(255,255,255,.5); }
   .cell.on { border-color:#fff; transform:scale(1.07); background:rgba(255,255,255,.16); }
   .cell svg { width:34%; height:34%; }
-  /* Vista de 4 ciudades: 2x2 con imagen en vivo que se refresca (la TV solo puede reproducir 1 video fluido a la vez) */
-  .grid.quad { max-height:none; overflow:visible; gap:1.6vw; width:min(100%, 112vh); margin:0 auto; }
-  .grid.quad .cell { position:relative; overflow:hidden; padding:0; align-items:stretch; justify-content:flex-end; background:#0b0d12 center/cover no-repeat; }
-  .grid.quad .cell .qn { display:flex; flex-direction:column; align-items:flex-start; gap:.1em; padding:2.2em 3% .5em; text-align:left; background:linear-gradient(transparent, rgba(0,0,0,.8)); }
-  .grid.quad .cell .qn b { font-size:clamp(14px,1.5vw,28px); font-weight:600; }
-  .quadnote { margin:2vh 0 0; font-size:clamp(11px,.9vw,17px); color:rgba(255,255,255,.55); }
 
   #toast { position:fixed; bottom:calc(6vh + 13vw); left:50%; transform:translateX(-50%); background:rgba(10,12,18,.85); padding:.7em 1.3em; border-radius:12px;
     font-size:clamp(13px,1vw,18px); opacity:0; transition:opacity .3s; pointer-events:none; z-index:6; }
@@ -146,23 +110,15 @@
 </head>
 <body>
 
-<div id="camWrap"><div id="player"></div><video id="rv" muted autoplay playsinline></video></div>
-<div id="quadLabels"></div>
-<div id="camCover"><div class="pill"><i></i>Conectando en vivo…</div></div>
+<div class="art-layer" id="artA"><img class="fill" alt=""><i></i><img class="pic" alt=""></div>
+<div class="art-layer" id="artB"><img class="fill" alt=""><i></i><img class="pic" alt=""></div>
 <div class="shade"></div>
+<div id="caption"><div class="t" id="capT"></div><div class="a" id="capA"></div></div>
 
 <div class="ui">
-  <div class="top">
-    <div class="live"><span class="dot"></span><span id="cityName">EN VIVO</span><span class="spot" id="citySpot"></span><span class="cam" id="camInfo"></span></div>
-  </div>
   <div class="dock" id="dock"></div>
 </div>
 
-<div id="local"><div class="lt" id="localTime">--:--</div><div class="lw" id="localWeather">&nbsp;</div><div class="lp" id="localPlace"></div></div>
-
-<div id="cityToast"></div>
-
-<div class="overlay" id="ovCities"><h2>Elige una ciudad</h2><div class="grid" id="gridCities" style="--cols:4"></div></div>
 <div class="overlay" id="ovSettings"><h2>Ajustes</h2><div class="grid" id="gridSettings" style="--cols:4"></div></div>
 <div class="overlay" id="ovRemote"><h2>Control desde el teléfono</h2>
   <div style="display:flex;gap:4vw;align-items:center">
@@ -176,7 +132,6 @@
     </div>
   </div>
 </div>
-<div class="overlay" id="ovQuad"><h2>4 ciudades · ▲▼ cambia de grupo · OK abre en vivo</h2><div class="grid quad" id="gridQuad" style="--cols:2"></div><p class="quadnote">Imágenes en vivo que se actualizan cada pocos segundos. La TV solo puede reproducir un video en vivo fluido a la vez, por eso al elegir una se abre a pantalla completa.</p></div>
 <div id="wifiQR"><i class="blob b1"></i><i class="blob b2"></i>
   <div class="stage"><i class="ring"></i><i class="ring"></i><i class="ring"></i><div class="card"><canvas id="wqCanvas" width="720" height="720"></canvas></div></div>
   <h3 id="wqTitle">Conéctate al Wi-Fi</h3><div class="net" id="wqNet"></div><div class="hint" id="wqHint">Apunta la cámara de tu celular al código</div><div class="bar" id="wqBar"></div></div>
@@ -188,14 +143,13 @@
 <script>
 const $ = id => document.getElementById(id);
 const TV = typeof window.AndroidTV !== 'undefined';
-const CITIES = window.CITIES, APPS = window.APPS;
+const APPS = window.APPS || [], ART = window.ART || [];
 const store = { get(k,d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                 set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-let cityIdx = Math.max(0, CITIES.findIndex(c => c.id === store.get('city','tokyo')));
-let camIdx = 0, failCount = 0, player = null, playerReady = false, cams = [], bg = false;
-const city = () => CITIES[cityIdx];
 const log = (...a) => console.log('[MyTV]', ...a);
+let bg = false;
 
+// ---------- Íconos (SVG simples, estilo tvOS) ----------
 // ---------- Íconos (SVG simples, estilo tvOS) ----------
 const ICON = {
   quad:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16M3 12h18"/></svg>',
@@ -226,15 +180,12 @@ const SETTINGS = [
   { name:'Accesibilidad',        icon:'access',  target:S+'accessibility.AccessibilityActivity' },
 ];
 
-// ---------- Dock: tus apps instaladas (con su ícono real) + Ciudades, Todas y Ajustes ----------
+// ---------- Dock: tus apps instaladas (con su ícono real) + Todas y Ajustes ----------
 let installed = {};                                   // paquete -> { label, icon }
 if (TV) { try { JSON.parse(AndroidTV.getApps()).forEach(a => installed[a.pkg] = a); } catch {} }
 const DOCK = [
   ...APPS.map(a => ({ ...a, kind:'app', pkg: a.pkgs.find(p => installed[p]) }))
          .filter(a => !TV || a.pkg),                 // en la TV solo mostramos las apps instaladas
-  { name:'Ciudades', kind:'cities',   icon:'globe', bg:'bg-cities' },
-  { name:'4 ciudades', kind:'quad', icon:'quad', bg:'bg-cities' },
-  { name:'Recorrido', kind:'mosaic', icon:'globe', bg:'bg-cities' },
   { name:'Todas',    kind:'all',      icon:'grid',  bg:'bg-all' },
   { name:'Ajustes',  kind:'settings', icon:'gear',  bg:'bg-set' },
 ];
@@ -242,11 +193,7 @@ let dockIdx = 0;
 function tileArt(d) {
   if (d.kind !== 'app') return `<div class="art ${d.bg}">${ICON[d.icon]}</div>`;
   const real = d.pkg && installed[d.pkg] && installed[d.pkg].icon;
-  if (real) {
-    const img = new Image(); img.src = real;      // banner 16:9 a pantalla completa; ícono cuadrado centrado
-    const wide = img.naturalWidth ? img.naturalWidth / img.naturalHeight > 1.3 : true;
-    return `<div class="art"><img class="${wide ? '' : 'icon'}" src="${real}" alt=""></div>`;
-  }
+  if (real) return `<div class="art"><img src="${real}" alt=""></div>`;
   return `<div class="art" style="background:linear-gradient(160deg,#26262b,#111114)"><span class="glyph" style="color:${d.color}">${d.mark}</span></div>`;
 }
 function renderDock() {
@@ -261,52 +208,27 @@ function activate(d) {
   if (d.kind === 'app') {
     if (!TV) return toast('Abriendo ' + d.name + '…');
     if (!AndroidTV.launch(d.pkgs.join(','))) toast(d.name + ' no está instalada');
-  } else if (d.kind === 'cities') openOverlay('cities');
-  else if (d.kind === 'quad') { if (USE_RELAY) { document.body.classList.add('idle'); startQuadLive(cityIdx - (cityIdx % 4)); } else openOverlay('quad'); }
-  else if (d.kind === 'all') openOverlay('apps');
+  } else if (d.kind === 'all') openOverlay('apps');
   else if (d.kind === 'settings') openOverlay('settings');
 }
 
-// ---------- Rejillas (ciudades / todas las apps / ajustes) ----------
-const OV = { quad:'ovQuad', cities:'ovCities', apps:'ovApps', settings:'ovSettings', remote:'ovRemote' }, GRID = { quad:'gridQuad', cities:'gridCities', apps:'gridApps', settings:'gridSettings', remote:'qr' };
+// ---------- Rejillas (todas las apps / ajustes) ----------
+const OV = { apps:'ovApps', settings:'ovSettings', remote:'ovRemote' }, GRID = { apps:'gridApps', settings:'gridSettings', remote:'qr' };
 let ov = null, ovIdx = 0, ovItems = [];
 function openOverlay(kind) {
   if (kind === 'apps') {
     if (!TV) return toast('Disponible en la TV');
     try { ovItems = JSON.parse(AndroidTV.getApps()); } catch { ovItems = []; }
     $('gridApps').innerHTML = ovItems.map(a => `<div class="cell">${a.icon?`<img src="${a.icon}" alt="">`:''}<span>${a.label}</span></div>`).join('');
-    ovIdx = 0;
-  } else if (kind === 'quad') {
-    quadBase = cityIdx - (cityIdx % 4); paintQuad(); ovIdx = cityIdx % 4;
-  } else if (kind === 'settings') {
+  } else {
     ovItems = SETTINGS;
     $('gridSettings').innerHTML = SETTINGS.map(x => `<div class="cell">${ICON[x.icon]}<span>${x.name}</span></div>`).join('');
-    ovIdx = 0;
-  } else {
-    ovItems = CITIES;
-    $('gridCities').innerHTML = CITIES.map(c => `<div class="cell"><div class="big">${c.flag}</div><span>${c.name}</span><small>${c.spot} · <b data-tz="${c.tz}"></b></small></div>`).join('');
-    ovIdx = cityIdx; tickClocks();
   }
-  ov = kind; $(OV[kind]).classList.add('open');
+  ovIdx = 0; ov = kind; $(OV[kind]).classList.add('open');
   [...grid().children].forEach((el,i) => el.onclick = () => { ovIdx = i; pickOverlay(); });
   moveOv(0);
 }
 const grid = () => $(GRID[ov]);
-// Vista de 4 ciudades (grupos de 4): imagen en vivo de cada cámara, refrescada cada 6 s
-let quadBase = 0, quadT;
-function paintQuad() {
-  ovItems = [0,1,2,3].map(i => CITIES[(quadBase + i) % CITIES.length]);
-  $('gridQuad').innerHTML = ovItems.map(c => `<div class="cell" data-v="${c.cams[0]}"><div class="qn"><b>${c.flag} ${c.name}</b><small>${c.spot} · <b data-tz="${c.tz}" style="font-weight:400"></b></small></div></div>`).join('');
-  [...$('gridQuad').children].forEach((el,i) => el.onclick = () => { ovIdx = i; pickOverlay(); });
-  tickClocks(); setTimeout(refreshQuad, 0); clearInterval(quadT); quadT = setInterval(refreshQuad, 6000);
-}
-function refreshQuad() {
-  if (ov !== 'quad') { clearInterval(quadT); return; }
-  [...$('gridQuad').children].forEach(el => {
-    const u = thumbOf(el.dataset.v) + (isDirect(el.dataset.v) ? '?t=' : '&t=') + Date.now(), im = new Image();
-    im.onload = () => { el.style.backgroundImage = `url(${u})`; }; im.src = u;
-  });
-}
 function closeOverlay() { if (!ov) return; $(OV[ov]).classList.remove('open'); ov = null; }
 function moveOv(d) {
   const cells = grid().children; if (!cells.length) return;
@@ -324,8 +246,6 @@ function pickOverlay() {
     const ok = typeof AndroidTV.openSetting === 'function' && AndroidTV.openSetting(item.target);
     if (!ok) AndroidTV.openSettings();             // versión anterior de la app o pantalla no disponible
   }
-  else if (kind === 'quad') selectCity((quadBase + ovIdx) % CITIES.length, true);
-  else selectCity(ovIdx, true);
 }
 
 // Pantalla con el QR y el enlace del control remoto
@@ -418,325 +338,71 @@ function cuentasBack() {   // Atrás: primero cierra lo abierto dentro de Cuenta
   let used = false; try { const w = $('ccFrame').contentWindow; used = !!(w.ccBack && w.ccBack()); } catch (e) { }
   if (!used) { $('ccTV').classList.remove('open'); try { $('ccFrame').blur(); window.focus(); } catch (e) { } wake(); }
 }
-// Desde el control del teléfono: cambiar a una ciudad por su id
-window.selectCityById = id => { if (id === 'cuentas' || id.startsWith('cuentas-')) return cuentasCmd(id); if (ccOpen()) { $('ccTV').classList.remove('open'); window.focus(); } if (id === 'wifiqr' || id.startsWith('wifiqr-')) return wifiQRCmd(id); const i = CITIES.findIndex(c => c.id === id); if (i >= 0) { closeOverlay(); wake(); selectCity(i, true); } };
-
-// ---------- Ciudad y cámara (con auto-reparación) ----------
-// Cámaras que fallaron: se evitan durante 12 h (los enlaces de YouTube en vivo cambian cada pocos días)
-const BAD_MS = 12 * 3600e3;
-const badMap = store.get('badCams', {});
-const isBad = v => badMap[v] && Date.now() - badMap[v] < BAD_MS;
-function markBad(v) { if (!v) return; badMap[v] = Date.now(); store.set('badCams', badMap); }
-// Lista de la ciudad: primero las de cities.js (revisadas a mano, sin marca de agua), luego las que encontró la TV buscando
-function buildCams(c) { return [...new Set([...c.cams, ...store.get('found:' + c.id, [])])].filter(v => !isBad(v)); }
-
-function selectCity(i, announce) {
-  if (quadLive) { quadLive = null; $('quadLabels').classList.remove('on'); }   // elegir una ciudad (teclas, voz o teléfono) sale de la vista de 4
-  cityStartedAt = Date.now();
-  cityIdx = (i + CITIES.length) % CITIES.length; camIdx = 0; failCount = 0;
-  store.set('city', city().id);
-  $('cityName').textContent = city().name;
-  $('citySpot').textContent = '· ' + city().spot;
-  if (announce) showCityToast();
-  cams = buildCams(city()); qIdx = 0;
-  loadWeather(); tickClocks();
-  if (!cams.length) discover(); else playCurrent();
-}
-
-// Cuando una ciudad se queda sin cámaras: la TV busca en YouTube transmisiones EN VIVO nuevas.
-let qIdx = 0, skips = 0, pauseT;
-const searched = store.get('searched', {});
-function discover() {
-  if (bg) return;
-  const c = city(), queries = c.q || [c.name + ' live cam'];
-  const canSearch = TV && typeof AndroidTV.findLive === 'function';
-  const recently = searched[c.id] && Date.now() - searched[c.id] < 30 * 60e3 && qIdx === 0;
-  if (canSearch && !recently && qIdx < queries.length) {
-    toast('Buscando cámaras en vivo de ' + c.name + '…');
-    log('buscando', queries[qIdx]);
-    AndroidTV.findLive(queries[qIdx], c.id, 'onLiveFound');
-    return;
-  }
-  skipCity();
-}
-window.onLiveFound = (tag, items) => {
-  // Solo cámaras cuyo título menciona la ciudad (YouTube a veces devuelve otros lugares)
-  const c = CITIES.find(x => x.id === tag) || {};
-  const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const kws = (c.kw || [c.name]).map(norm);
-  let ids = (items || []).filter(it => typeof it === 'string' || kws.some(k => norm(it.title).includes(k)))
-                         .map(it => typeof it === 'string' ? it : it.id).filter(v => !isBad(v));
-  log('encontradas', tag, ids.join(','));
-  if (ids.length) store.set('found:' + tag, ids);
-  if (tag !== city().id) return;
-  searched[tag] = Date.now(); store.set('searched', searched);
-  if (ids.length) { cams = ids; camIdx = 0; playCurrent(); }
-  else { qIdx++; discover(); }
+// Órdenes que llegan desde el control del teléfono (por el canal "city" de la app)
+window.selectCityById = id => {
+  if (id === 'cuentas' || id.startsWith('cuentas-')) return cuentasCmd(id);
+  if (ccOpen()) { $('ccTV').classList.remove('open'); window.focus(); }
+  if (id === 'wifiqr' || id.startsWith('wifiqr-')) return wifiQRCmd(id);
+  if (id === 'art-prev') return artStep(-1);
+  if (id === 'art-next') return artStep(1);
 };
-// Sin cámaras en esta ciudad: pasa a la siguiente. Si ninguna ciudad tiene, espera 5 min y reintenta.
-function skipCity() {
-  if (++skips >= CITIES.length) {
-    skips = 0; toast('No hay cámaras disponibles ahora. Reintento en 5 minutos.');
-    clearTimeout(pauseT); pauseT = setTimeout(() => selectCity(cityIdx, false), 5 * 60e3); return;
-  }
-  toast(city().name + ': sin cámaras en vivo ahora, paso a la siguiente ciudad');
-  setTimeout(() => selectCity(cityIdx + 1, true), 1200);
-}
-let ctT;
-function showCityToast() {
-  $('cityToast').innerHTML = `${city().flag} ${city().name}<small>${city().spot} · ${fmt(city().tz)}</small>`;
-  $('cityToast').classList.add('show'); clearTimeout(ctT); ctT = setTimeout(() => $('cityToast').classList.remove('show'), 2500);
-}
+window.toggleMosaic = () => artStep(1);         // botón viejo del control ("Recorrido"): ahora pasa a otra obra
 
-// ---------- Video limpio desde el Mac (sin el reproductor de YouTube: sin anuncios, sin ruedita, sin textos) ----------
-// El Mac (relay.py) toma 1–4 cámaras y entrega UN solo video; la TV solo reproduce ese video.
-const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } return null; };
-let RELAY = LS('mytv-relay') || LS('mytv-relay-last') || 'http://10.20.20.24:8700';   // el Mac se anuncia solo en un directorio (ver resolveRelay); 'mytv-relay' fuerza una IP a mano
-// Pregunta al directorio dónde está el Mac ahora (su IP cambia). Solo acepta IPs de red privada, puerto 8700.
-async function resolveRelay() {
-  if (LS('mytv-relay')) return RELAY;
-  try {
-    const r = await fetch('https://eythwqbeatakgsvjhrbl.supabase.co/rest/v1/mytv_relay?id=eq.main&select=url', { cache:'no-store',
-      headers:{ apikey:'sb_publishable_CPOL_oOUFhvdJ1sSDqK_Kg_46iP00Cj' }, signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });
-    const u = ((await r.json())[0] || {}).url;
-    if (u && /^http:\/\/(10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+:8700$/.test(u)) { if (u !== RELAY) log('relé en', u); RELAY = u; LS('mytv-relay-last', u); }
-  } catch (e) { log('directorio del relé no responde', e && e.message); }
-  return RELAY;
+// ---------- Obras de arte que cambian solas ----------
+// Orden barajado y guardado: recorre todas las obras sin repetir hasta terminar la vuelta.
+const ART_MS = 60e3;                             // una obra por minuto
+const iiif = (id, w) => `https://www.artic.edu/iiif/2/${id}/full/${w},/0/default.jpg`;
+let deck = store.get('artDeck', null), artPos = store.get('artPos', 0), artT = null, artBusy = false, front = 'artA', capT;
+if (!Array.isArray(deck) || deck.length !== ART.length) deck = shuffle(ART.map((_, i) => i));
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function showCaption(ms) {
+  const w = ART[deck[artPos % deck.length]]; if (!w) return;
+  $('capT').textContent = w[1]; $('capA').textContent = w[2] + (w[3] ? ' · ' + w[3] : '');
+  $('caption').classList.add('show'); clearTimeout(capT);
+  if (ms) capT = setTimeout(() => { if (isIdle()) $('caption').classList.remove('show'); }, ms);
 }
-const USE_RELAY = (() => { try { return localStorage.getItem('mytv-relay-off') !== '1'; } catch { return true; } })();
-let relayIds = [], relayBad = 0, hls = null, relayDown = false, relayKey = '', quadLive = null, relayRetryT;
-const rv = () => $('rv');
-const rvPlaying = () => { const v = rv(); return !!v && !v.paused && v.readyState >= 3 && performance.now() - rvLastTick < 4000; };
-let rvLastTick = 0;
-document.addEventListener('DOMContentLoaded', () => { const v = rv(); if (!v) return; v.addEventListener('timeupdate', () => { rvLastTick = performance.now(); }); v.addEventListener('playing', () => { coverOff(); }); });
-function loadHlsLib() {
-  return new Promise((ok, no) => { if (window.Hls) return ok(); const sc = document.createElement('script');
-    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+function loadImg(src, ms) {
+  return new Promise((ok, no) => { const im = new Image(), t = setTimeout(() => no(new Error('tiempo')), ms);
+    im.onload = () => { clearTimeout(t); ok(src); }; im.onerror = () => { clearTimeout(t); no(new Error('error')); }; im.src = src; });
 }
-async function relayPlay(ids) {
-  const key = ids.join(','); relayKey = key; relayIds = ids; document.body.classList.add('relay');
-  let j;
-  try { await resolveRelay(); const r = await fetch(`${RELAY}/play?ids=${encodeURIComponent(key)}`, { cache:'no-store' }); j = await r.json(); }
-  catch (e) { relayDown = true; toast('No encuentro el Mac con el relé de cámaras. Reintento…'); log('relé caído', e && e.message); clearTimeout(relayRetryT); relayRetryT = setTimeout(() => { if (relayKey === key) relayPlay(ids); }, 10000); return; }
-  if (relayKey !== key) return;                       // llegó otra orden mientras tanto
-  relayDown = false;
-  if (!j.url) { log('relé: sin video', j.error); if (!quadLive) nextCam(true); else toast('Una cámara no responde; reintento'); return; }
-  try { await loadHlsLib(); } catch { toast('No se pudo cargar el reproductor de video'); return; }
-  if (relayKey !== key) return;
-  if (hls) { try { hls.destroy(); } catch {} hls = null; }
-  const v = rv(); hls = new Hls({ liveSyncDurationCount:3, maxBufferLength:12, enableWorker:true });
-  hls.loadSource(RELAY + j.url); hls.attachMedia(v);
-  hls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) { try { d.type === Hls.ErrorTypes.NETWORK_ERROR ? hls.startLoad() : hls.recoverMediaError(); } catch {} } });
-  v.play().catch(() => {});
-}
-// Vigilante: si el video se detiene (el Mac reinició el relé, caducó el enlace, cayó la red), se vuelve a pedir solo
-setInterval(() => { if (!USE_RELAY || bg || !relayKey || relayDown) return; if (rvPlaying()) { relayBad = 0; return; } if (++relayBad >= 4) { relayBad = 0; log('video detenido: lo pido de nuevo'); relayPlay(relayIds); } }, 8000);
-const rvPlayer = {
-  loadVideoById: id => { relayPlay([id]); }, mute() {}, playVideo() {}, getPlayerState: () => rvPlaying() ? 1 : 3,
-  stopVideo() { relayKey = ''; clearTimeout(relayRetryT); try { fetch(RELAY + '/stop'); } catch {} try { rv().pause(); } catch {} }
-};
-// 4 ciudades en vivo a pantalla completa (un solo video armado por el Mac)
-function startQuadLive(base) {
-  directStop();
-  const n = CITIES.length; quadLive = { base: ((base % n) + n) % n };
-  const group = []; for (let i = 0; group.length < 4 && i < n; i++) { const c = CITIES[(quadLive.base + i) % n]; if (!isDirect(c.cams[0])) group.push(c); }
-  $('quadLabels').innerHTML = group.map(c => `<div>${c.flag} ${c.name}</div>`).join(''); $('quadLabels').classList.add('on');
-  document.body.classList.add('idle'); clearTimeout(idleT); coverOff();
-  toast('Cargando 4 ciudades en vivo…'); setTimeout(() => { if (quadLive && !rvPlaying()) toast('Cargando 4 ciudades en vivo…'); }, 2300);
-  relayPlay(group.map(c => c.cams[0]));
-}
-function stopQuadLive(back) { if (!quadLive) return; quadLive = null; $('quadLabels').classList.remove('on'); if (back) selectCity(cityIdx, false); }
-
-// ---------- Cámaras directas: video HLS público (INDOT / carreteras de Indiana). No pasan por YouTube ni por el Mac ----------
-const isDirect = v => /^https:\/\/[^ ]+\.m3u8/.test(v || '');
-// Foto de la cámara: miniatura de YouTube, o la foto que publica INDOT para su cámara
-const thumbOf = v => { if (!isDirect(v)) return `https://i.ytimg.com/vi/${v}/sddefault_live.jpg?x=1`; const m = /rtplive\/([^/]+)\//.exec(v); return m ? `https://public.carsprogram.org/cameras/IN/${m[1]}.flv.png` : ''; };
-const camName = v => { const c = city(), i = c.cams.indexOf(v); return (c.names || [])[i] || ''; };
-let directOn = false, directUrl = '', directBad = 0;
-async function directPlay(url) {
-  directUrl = url; directOn = true;
-  if (USE_RELAY) { if (relayKey) { relayKey = ''; clearTimeout(relayRetryT); try { fetch(RELAY + '/stop'); } catch {} } }
-  else { try { player.stopVideo(); } catch {} }
-  document.body.classList.add('direct');
-  try { await loadHlsLib(); } catch { toast('No se pudo cargar el reproductor de video'); return; }
-  if (directUrl !== url || !directOn) return;          // llegó otra orden mientras tanto
-  if (hls) { try { hls.destroy(); } catch {} hls = null; }
-  const v = rv(); hls = new Hls({ liveSyncDurationCount:3, maxBufferLength:15, enableWorker:true, manifestLoadingMaxRetry:4, levelLoadingMaxRetry:4 });
-  hls.loadSource(url); hls.attachMedia(v);
-  hls.on(Hls.Events.MANIFEST_PARSED, () => { try { hls.currentLevel = hls.levels.length - 1; } catch {} });   // siempre la mejor calidad
-  hls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) { try { d.type === Hls.ErrorTypes.NETWORK_ERROR ? hls.startLoad() : hls.recoverMediaError(); } catch {} } });
-  v.play().catch(() => {});
-}
-function directStop() {
-  if (!directOn) return; directOn = false; directUrl = '';
-  if (hls) { try { hls.destroy(); } catch {} hls = null; }
-  try { rv().pause(); rv().removeAttribute('src'); rv().load(); } catch {}
-  document.body.classList.remove('direct');
-}
-// Vigilante: si el video de la carretera se congela (INDOT corta las transmisiones cada cierto tiempo), se vuelve a pedir solo
-setInterval(() => { if (!directOn || bg) return; if (rvPlaying()) { directBad = 0; return; } if (++directBad >= 3) { directBad = 0; log('carretera detenida: la pido de nuevo'); directPlay(directUrl); } }, 8000);
-
-function onYouTubeIframeAPIReady() {
-  log('API lista');
-  player = new YT.Player('player', {
-    videoId: (cams = buildCams(city()))[0] || city().cams[0],
-    playerVars: { autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, origin: location.origin },
-    events: {
-      onReady: e => { log('player listo'); fitCam(); playerReady = true; selectCity(cityIdx); },
-      onStateChange: e => {
-        log('estado', e.data);
-        if (e.data === YT.PlayerState.PLAYING) { failCount = 0; skips = 0; clearTimeout(coverT); coverT = setTimeout(coverOff, 3000); setTimeout(hideYtControls, 1200); }
-        if (e.data === YT.PlayerState.ENDED && !bg) nextCam(true);
-        // Si la cámara se pausa sola (y se verían el botón de pausa y los textos), se descarta y se pasa a otra
-        if (e.data === YT.PlayerState.PAUSED && !bg) { const was = cams[camIdx]; setTimeout(() => { try { if (!bg && cams[camIdx] === was && player.getPlayerState() === 2) { log('cámara pausada: la cambio', was); nextCam(true); } } catch {} }, 4000); }
-      },
-      onError: e => { log('error', e.data); if (!bg) nextCam(true); }
-    }
-  });
-}
-// Video exactamente del tamaño de la pantalla, empezando en 0,0.
-// En Fire TV la capa de video se recorta mal si empieza fuera de pantalla (deja franja negra), así que nada de "agrandar".
-function fitCam() {
-  const el = document.getElementById('player'); if (!el) return;
-  Object.assign(el.style, { left:'0px', top:'0px', width: innerWidth + 'px', height: innerHeight + 'px' });
-}
-addEventListener('resize', fitCam);
-let revealT, watchT, coverT;
-// Cubre el video con la foto de la cámara hasta que lleva 3 s reproduciéndose (los controles de YouTube ya se ocultaron).
-// Máximo 12 s: si YouTube pone un anuncio, se ve como siempre.
-function coverOn(id) {
-  if (USE_RELAY) return;
-  const c = $('camCover');
-  c.style.setProperty('--img', `url(${thumbOf(id)})`);
-  c.classList.remove('off'); clearTimeout(coverT); coverT = setTimeout(coverOff, 12000);
-}
-function coverOff() { clearTimeout(coverT); $('camCover').classList.add('off'); }
-// Esconde los controles de YouTube: un "puntero" entra al video y sale (la app de la TV lo simula).
-let nudgeT = 0;
-function hideYtControls() {
-  if (USE_RELAY) return;
-  if (!TV || typeof AndroidTV.hoverNudge !== 'function' || Date.now() - nudgeT < 1500) return;
-  nudgeT = Date.now();
-  const el = document.getElementById('player'); if (!el) return;
-  el.style.pointerEvents = 'auto'; AndroidTV.hoverNudge();
-  setTimeout(() => { el.style.pointerEvents = 'none'; }, 350);
-}
-// Y por si vuelven a aparecer (cambio de anuncio a cámara, cortes), repetimos cada 45 s mientras se reproduce
-setInterval(() => { try { if (!bg && playerReady && player.getPlayerState() === 1 && !ov) hideYtControls(); } catch {} }, 45000);
-function playCurrent() {
-  if (bg || !playerReady || !cams.length) return;
-  const want = cams[camIdx];
-  $('citySpot').textContent = '· ' + (camName(want) || city().spot);
-  if (isDirect(want)) {
-    directPlay(want);
-    clearTimeout(watchT);
-    watchT = setTimeout(() => { if (!bg && directOn && directUrl === want && !rvPlaying()) { log('carretera sin señal', want); nextCam(true); } }, 30000);
-    return;
+async function showArt(pos, tries = 0) {
+  if (!ART.length) return;
+  artBusy = true; clearTimeout(artT);
+  const n = deck.length; pos = ((pos % n) + n) % n;
+  if (pos === 0 && artPos === n - 1) deck = shuffle(deck);   // terminó la vuelta: nuevo orden
+  const w = ART[deck[pos]], big = iiif(w[0], 1686), small = iiif(w[0], 48);
+  try { await loadImg(big, 25000); await loadImg(small, 10000).catch(() => {}); }
+  catch (e) {
+    log('obra no cargó', w[0], e.message); artBusy = false;
+    if (tries < 5) return showArt(pos + 1, tries + 1);   // salta a la siguiente
+    artT = setTimeout(() => showArt(pos), 60e3); return;   // sin internet: se queda la que hay y reintenta
   }
-  directStop();
-  coverOn(want);
-  player.loadVideoById(want); player.mute(); player.playVideo();
-  // Vigilante: si en 40 s la cámara no está reproduciendo (caída o trabada), pasa a la siguiente.
-  // 40 s y no menos: YouTube a veces pone 1–2 anuncios de 15 s antes del en vivo.
-  clearTimeout(watchT);
-  watchT = setTimeout(() => { if (!bg && !relayDown && player.getPlayerState() !== 1 && cams[camIdx] === want) { log('cámara trabada', want); nextCam(true); } }, 40000);
+  artPos = pos; store.set('artDeck', deck); store.set('artPos', artPos);
+  const back = front === 'artA' ? 'artB' : 'artA', L = $(back);
+  L.querySelector('.fill').src = small; const pic = L.querySelector('.pic'); pic.src = big;
+  pic.style.animation = 'none'; void pic.offsetWidth; pic.style.animation = '';   // reinicia el acercamiento lento
+  L.classList.add('on'); $(front).classList.remove('on'); front = back;
+  showCaption(9000); artBusy = false;
+  if (!bg) artT = setTimeout(() => showArt(artPos + 1), ART_MS);
 }
-function nextCam(auto, dir = 1) {
-  if (bg) return;
-  if (auto) {                                  // falló: se marca, se quita y se prueba la siguiente
-    clearTimeout(watchT);
-    markBad(cams[camIdx]); cams.splice(camIdx, 1);
-    if (!cams.length) return discover();
-    camIdx = camIdx % cams.length; return playCurrent();
-  }
-  const n = cams.length; if (!n) return;
-  camIdx = (camIdx + dir + n) % n;
-  toast(`Cámara ${camIdx + 1} de ${n}` + (camName(cams[camIdx]) ? ' · ' + camName(cams[camIdx]) : ''));
-  playCurrent();
-}
-// Latido para el vigilante de la app: solo mientras la cámara se reproduce de verdad
-setInterval(() => { try { if (TV && AndroidTV.alive && playerReady && (directOn ? rvPlaying() : player.getPlayerState() === 1)) AndroidTV.alive(); } catch {} }, 20000);
+function artStep(d) { if (!artBusy) showArt(artPos + d); }
+
+// Latido para el vigilante de la app (si la página se traba, la app la recarga sola)
+setInterval(() => { try { if (TV && AndroidTV.alive && !bg) AndroidTV.alive(); } catch {} }, 20000);
 // Cada 6 h, si nadie está usando la TV (interfaz oculta), recarga para liberar memoria y tomar cambios
 setInterval(() => { if (!bg && performance.now() > 6 * 3600e3 && document.body.classList.contains('idle') && !ov) location.reload(); }, 60e3);
-// Segundo plano: con otra app abierta, la cámara se DETIENE (libera el decodificador de video de la TV)
-// y nada se recarga ni se busca hasta volver.
-// ---------- Recorrido: cambia de ciudad sola cada 3 minutos (opcional; por defecto apagado) ----------
-// (Se probó ver 2–4 cámaras a la vez: esta TV solo mantiene 1 video en vivo fluido; las demás se pausan.)
-const TOUR_MS = 3 * 60e3;
-let mosaic = false; try { mosaic = localStorage.getItem('mytv-tour') === '1'; } catch {}   // "mosaic" = recorrido (nombre usado por la app)
-let cityStartedAt = Date.now();
-function clearMosaic() {}
-function buildMosaic() {}
-window.toggleMosaic = on => {
-  mosaic = on === undefined ? !mosaic : !!on;
-  try { localStorage.setItem('mytv-tour', mosaic ? '1' : '0'); } catch {}
-  const d = DOCK.find(x => x.kind === 'mosaic'); if (d) { d.name = mosaic ? 'Recorrido ✓' : 'Recorrido'; renderDock(); }
-  cityStartedAt = Date.now();
-  toast(mosaic ? 'Recorrido: otra ciudad cada 3 minutos' : 'Recorrido apagado');
-};
-setInterval(() => { if (mosaic && !bg && !ov && !quadLive && Date.now() - cityStartedAt >= TOUR_MS) selectCity(cityIdx + 1, true); }, 10000);
-
+// Segundo plano (otra app abierta o TV en reposo): no se cambia de obra ni se descarga nada hasta volver
 window.tvBackground = on => {
-  bg = !!on;
-  clearTimeout(watchT); clearTimeout(coverT);
-  if (!playerReady) return;
-  if (bg) { directStop(); try { player.stopVideo(); } catch {} log('segundo plano: cámara detenida'); }
-  else { log('de vuelta: reanudando'); playCurrent(); }
+  bg = !!on; clearTimeout(artT);
+  if (!bg) artT = setTimeout(() => showArt(artPos + 1), 3000);
 };
 document.addEventListener('visibilitychange', () => { if (TV) return; window.tvBackground(document.hidden); });
 
-// ---------- Hora y clima ----------
-const fmt = tz => new Intl.DateTimeFormat('es', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:tz }).format(new Date());
-let camWeather = '';
-function tickClocks() {
-  $('camInfo').textContent = `· ${fmt(city().tz)}${camWeather ? ' · ' + camWeather : ''}`;
-  document.querySelectorAll('[data-tz]').forEach(el => el.textContent = fmt(el.dataset.tz));
-  // Hora local de la TV (zona horaria del televisor), formato 12 h
-  const d = new Date(), h = d.getHours(), m = String(d.getMinutes()).padStart(2,'0');
-  $('localTime').innerHTML = `${h % 12 || 12}:${m}<small>${h < 12 ? 'AM' : 'PM'}</small>`;
-}
-setInterval(tickClocks, 5000);
-const WMO = { 0:['Despejado','☀️','🌙'], 1:['Despejado','🌤','🌙'], 2:['Algo nublado','⛅','☁️'], 3:['Nublado','☁️','☁️'], 45:['Neblina','🌫','🌫'], 48:['Neblina','🌫','🌫'],
-  51:['Llovizna','🌦','🌧'], 53:['Llovizna','🌦','🌧'], 55:['Llovizna','🌧','🌧'], 61:['Lluvia','🌧','🌧'], 63:['Lluvia','🌧','🌧'], 65:['Lluvia fuerte','🌧','🌧'],
-  71:['Nieve','🌨','🌨'], 73:['Nieve','🌨','🌨'], 75:['Nevada','❄️','❄️'], 80:['Chubascos','🌦','🌧'], 81:['Chubascos','🌧','🌧'], 82:['Chubascos','⛈','⛈'], 95:['Tormenta','⛈','⛈'], 96:['Tormenta','⛈','⛈'], 99:['Tormenta','⛈','⛈'] };
-const meteo = (lat, lon) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=auto`).then(r => r.json()).then(j => j.current);
-let wReq = 0;
-async function loadWeather() {                       // clima de la ciudad de la cámara (pequeño)
-  const c = city(), req = ++wReq;
-  try {
-    const cur = await meteo(c.lat, c.lon); if (req !== wReq) return;
-    const w = WMO[cur.weather_code] || ['','🌡','🌡'];
-    camWeather = `${cur.is_day ? w[1] : w[2]} ${Math.round(cur.temperature_2m*9/5+32)}°F`;
-  } catch { camWeather = ''; }
-  tickClocks();
-}
-setInterval(() => { if (!bg) loadWeather(); }, 15 * 60 * 1000);
-
-// Ubicación de la TV: aproximada por internet (sin GPS). Si falla, Indianápolis.
-async function tvLocation() {
-  const saved = store.get('tvLoc', null);
-  if (saved && Date.now() - saved.t < 24 * 3600e3) return saved;
-  try {
-    const g = await fetch('https://get.geojs.io/v1/ip/geo.json').then(r => r.json());
-    const loc = { lat: +g.latitude, lon: +g.longitude, name: g.city || g.region || '', t: Date.now() };
-    if (isFinite(loc.lat) && isFinite(loc.lon)) { store.set('tvLoc', loc); return loc; }
-  } catch {}
-  return { lat: 39.768, lon: -86.158, name: 'Indianapolis' };
-}
-async function loadLocalWeather() {                  // clima de donde está la TV (grande)
-  const loc = await tvLocation();
-  $('localPlace').textContent = loc.name;
-  try {
-    const cur = await meteo(loc.lat, loc.lon), w = WMO[cur.weather_code] || ['','🌡','🌡'];
-    $('localWeather').textContent = `${cur.is_day ? w[1] : w[2]} ${Math.round(cur.temperature_2m*9/5+32)}°F`;
-  } catch { $('localWeather').innerHTML = '&nbsp;'; }
-}
-setInterval(() => { if (!bg) loadLocalWeather(); }, 15 * 60 * 1000);
-
-// ---------- Ocultar la interfaz sola para ver la cámara ----------
+// ---------- Ocultar la interfaz sola para ver la obra ----------
 let idleT;
-function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!ov) document.body.classList.add('idle'); }, 12000); }
+function wake() { document.body.classList.remove('idle'); showCaption(0); clearTimeout(idleT); idleT = setTimeout(() => { if (!ov) { document.body.classList.add('idle'); $('caption').classList.remove('show'); } }, 12000); }
 const isIdle = () => document.body.classList.contains('idle');
+const sleepUi = () => { document.body.classList.add('idle'); clearTimeout(idleT); $('caption').classList.remove('show'); };
 
 let tT;
 function toast(m) { $('toast').textContent = m; $('toast').classList.add('show'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.remove('show'), 2200); }
@@ -746,34 +412,20 @@ function toast(m) { $('toast').textContent = m; $('toast').classList.add('show')
 window.tvKey = k => {
   if (ccOpen()) { if (k === 'back' || k === 'menu') cuentasBack(); return; }
   if ($('wifiQR').classList.contains('open')) { hideWifiQR(); return; }
-  if (quadLive) { if (k === 'back' || k === 'menu' || k === 'playpause') { stopQuadLive(true); wake(); } return; }
-  if (k === 'back') { if (ov) closeOverlay(); else if (isIdle()) wake(); else { document.body.classList.add('idle'); clearTimeout(idleT); } return; }
-  if (k === 'ff')  { nextCam(false, 1); return; }
-  if (k === 'rew') { nextCam(false, -1); return; }
-  if (k === 'playpause') { isIdle() ? wake() : (document.body.classList.add('idle'), clearTimeout(idleT)); return; }
-  if (k === 'menu') { wake(); ov ? closeOverlay() : openOverlay('cities'); }
+  if (k === 'back') { if (ov) closeOverlay(); else if (isIdle()) wake(); else sleepUi(); return; }
+  if (k === 'ff')  { artStep(1); return; }
+  if (k === 'rew') { artStep(-1); return; }
+  if (k === 'playpause') { isIdle() ? wake() : sleepUi(); return; }
+  if (k === 'menu') { wake(); ov ? closeOverlay() : openOverlay('apps'); }
 };
 
 document.addEventListener('keydown', e => {
   const k = e.key;
   if (ccOpen()) { if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); cuentasBack(); } else { try { $('ccFrame').contentWindow.focus(); } catch (er) { } } return; }
   if ($('wifiQR').classList.contains('open')) { e.preventDefault(); hideWifiQR(); return; }
-  if (quadLive) {
-    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(k)) e.preventDefault();
-    if (k === 'ArrowDown' || k === 'ArrowRight') startQuadLive(quadLive.base + 4);
-    else if (k === 'ArrowUp' || k === 'ArrowLeft') startQuadLive(quadLive.base - 4);
-    else { cityIdx = quadLive.base % CITIES.length; stopQuadLive(true); wake(); }
-    return;
-  }
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(k)) e.preventDefault();
   if (ov) {
     wake();
-    if (ov === 'quad' && (k === 'ArrowUp' || k === 'ArrowDown')) {
-      const row = ovIdx >= 2 ? 1 : 0;
-      if (k === 'ArrowDown' && row === 0) { moveOv(2); return; }
-      if (k === 'ArrowUp' && row === 1) { moveOv(-2); return; }
-      quadBase = (quadBase + (k === 'ArrowDown' ? 4 : -4) + CITIES.length * 4) % CITIES.length; paintQuad(); moveOv(0); return;
-    }
     const cols = getComputedStyle(grid()).gridTemplateColumns.split(' ').length;
     if (k === 'ArrowRight') moveOv(1); else if (k === 'ArrowLeft') moveOv(-1);
     else if (k === 'ArrowDown') moveOv(cols); else if (k === 'ArrowUp') moveOv(-cols);
@@ -781,44 +433,21 @@ document.addEventListener('keydown', e => {
     else if (k === 'Escape' || k === 'Backspace') closeOverlay();
     return;
   }
-  // ▲▼ cambian de ciudad incluso con la interfaz oculta (como cambiar de canal); con 4 ciudades, cambian el grupo
-  if (k === 'ArrowUp')   { selectCity(cityIdx - 1, true); return; }
-  if (k === 'ArrowDown') { selectCity(cityIdx + 1, true); return; }
+  // ▲▼ cambian de obra incluso con la interfaz oculta (como cambiar de canal)
+  if (k === 'ArrowUp')   { artStep(-1); return; }
+  if (k === 'ArrowDown') { artStep(1); return; }
   if (isIdle()) { wake(); return; }           // la primera tecla solo muestra la interfaz
   wake();
   if (k === 'ArrowRight') { dockIdx = Math.min(DOCK.length - 1, dockIdx + 1); paintDock(); }
   else if (k === 'ArrowLeft') { dockIdx = Math.max(0, dockIdx - 1); paintDock(); }
   else if (k === 'Enter') activate(DOCK[dockIdx]);
-  else if (k === 'c' || k === 'C') nextCam(false, 1);
   else if (k === 'Escape') window.tvKey('back');
 });
 document.addEventListener('mousemove', wake);
 
-// ---------- Dibujo desde el teléfono ----------
-// Lo pinta la app de la TV en una capa encima de CUALQUIER app (no aquí), así no interrumpe lo que se está viendo.
-
-// ---------- Hora y temperatura flotando despacio por la pantalla (no tapan siempre el mismo lugar) ----------
-(function floatClock() {
-  const el = $('local'); if (!el) return;
-  const place = () => {
-    const r = el.getBoundingClientRect(), pad = innerHeight * 0.03;
-    const x = pad + Math.random() * Math.max(0, innerWidth - r.width - pad * 2);
-    const y = pad + Math.random() * Math.max(0, innerHeight - r.height - pad * 2);
-    el.style.left = x + 'px'; el.style.top = y + 'px';
-  };
-  // empieza donde estaba (arriba a la derecha) y desde ahí se mueve
-  const r0 = el.getBoundingClientRect(); el.style.left = r0.left + 'px'; el.style.top = r0.top + 'px'; el.classList.add('float');
-  setTimeout(place, 1500); setInterval(place, 55000);
-  addEventListener('resize', place);
-})();
-
 // ---------- Inicio ----------
-renderDock();
-if (mosaic) { const d = DOCK.find(x => x.kind === 'mosaic'); if (d) { d.name = 'Recorrido ✓'; renderDock(); } }
-$('cityName').textContent = city().name; $('citySpot').textContent = '· ' + city().spot;
-tickClocks(); loadWeather(); loadLocalWeather(); wake();
-if (USE_RELAY) { player = rvPlayer; playerReady = true; const pe = $('player'); if (pe) pe.remove(); document.body.classList.add('relay'); selectCity(cityIdx); }
-else { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); }
+renderDock(); wake();
+showArt(artPos + 1);
 </script>
 </body>
 </html>

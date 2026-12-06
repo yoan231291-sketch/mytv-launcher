@@ -1,10 +1,11 @@
 # MyTV Launcher
 
-Launcher para Fire TV / Android TV con **cámaras en vivo de 16 ciudades** de fondo, clima y hora reales, y acceso directo a Stremio, Netflix, Disney+, YouTube, Apple TV y Prime Video.
+Launcher para Fire TV / Android TV con **obras de arte de fondo que cambian solas** (pinturas de dominio público del Art Institute of Chicago) y acceso directo a Stremio, Netflix, Disney+, YouTube, Apple TV y Prime Video.
 
 ```
 docs/            → la interfaz (GitHub Pages)  https://yoan231291-sketch.github.io/mytv-launcher/
-docs/cities.js   → ciudades, cámaras y apps (edítalo aquí y la TV se actualiza sola)
+docs/art.js      → lista de obras de arte del fondo
+docs/cities.js   → apps del menú (edítalo aquí y la TV se actualiza sola)
 android/         → app nativa: WebView a pantalla completa + abre apps reales
 .github/workflows→ compila el APK y lo publica en Releases (tag "latest")
 scripts/         → instalación en la TV por ADB (Wi-Fi)
@@ -21,15 +22,15 @@ Deshacer todo: `./scripts/firetv-setup.sh <IP> --restore`
 ## Control remoto
 | Botón | Acción |
 |---|---|
-| ▲ ▼ | Elegir app · OK la abre |
-| ◄ ► | Cambiar de ciudad |
-| ⏩ / ⏪ | Cambiar de cámara |
-| ⏯ | Modo cine (solo la cámara) |
+| ▲ ▼ | Obra anterior / siguiente |
+| ◄ ► | Elegir app · OK la abre |
+| ⏩ / ⏪ | Obra siguiente / anterior |
+| ⏯ | Mostrar u ocultar el menú |
 | ☰ | Todas las apps |
-| Atrás | Modo cine / cerrar |
+| Atrás | Ocultar menú / cerrar |
 
 ## Cómo funciona como inicio en Fire TV
 Fire OS no permite cambiar el launcher. MyTV incluye un servicio de accesibilidad que detecta cuando aparece el inicio de Amazon (Home o encendido) y abre MyTV encima. No lee el contenido de la pantalla.
 
-## Cambiar o agregar cámaras
-Edita `docs/cities.js` en GitHub → agrega el ID del video en vivo de YouTube en `cams`. Si una cámara se cae, el launcher salta sola a la siguiente.
+## Obras de arte
+Una obra por minuto, en orden barajado sin repetir hasta ver todas. `docs/art.js` tiene la lista (id de imagen IIIF, título, artista, fecha).

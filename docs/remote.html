@@ -129,10 +129,9 @@
   <button class="pill" data-k="ff">Adelantar</button>
 </div>
 <div class="wide">
-  <button class="pill" data-k="cam">Otra cámara</button>
+  <button class="pill" data-k="cam">Otra obra de arte</button>
   <button class="pill" data-k="mute">Silenciar</button>
 </div>
-<div class="wide" style="grid-template-columns:1fr"><button class="pill" data-k="mosaic">Recorrido: otra ciudad cada 3 min (prender/apagar)</button></div>
 <div class="wide" style="grid-template-columns:1fr"><button class="pill" id="ccBtn">💰 Cuentas con la Tía</button></div>
 <form id="ccForm" class="type" style="flex-direction:column" hidden><input id="ccIn" type="url" placeholder="Pega aquí el link de Cuentas Claras" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="pill" type="submit">Guardar y abrir en la TV</button></form>
 <div class="wide" style="grid-template-columns:1fr"><button class="pill" id="wifiBtn">Mostrar QR para conectarse al Wi-Fi</button></div>
@@ -156,9 +155,6 @@
 
 <h2>Apps</h2>
 <div id="apps"></div>
-
-<h2>Ciudades</h2>
-<div id="cities"></div>
 
 <h2>Aviso al salir de casa</h2>
 <details class="howto"><summary>Que el iPhone me avise si dejé la TV prendida</summary>
@@ -355,13 +351,6 @@ pad.addEventListener('pointerup', e => {
   sx = null;
 });
 
-// Ciudades (de la misma lista que usa la TV)
-(window.CITIES || []).forEach(c => {
-  const b = document.createElement('button'); b.className = 'city';
-  b.innerHTML = `<b>${c.flag}</b><span>${c.name}</span>`;
-  b.onclick = () => { send('city', c.id); toast(c.name); };
-  $('cities').appendChild(b);
-});
 
 // Apps: primero las del menú de MyTV, luego "Más apps"
 async function loadApps() {
