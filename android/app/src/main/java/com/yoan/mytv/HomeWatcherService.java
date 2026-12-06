@@ -53,7 +53,7 @@ public class HomeWatcherService extends AccessibilityService {
                 performGlobalAction(GLOBAL_ACTION_HOME);
             } else {
                 lastLaunch = SystemClock.elapsedRealtime();
-                startActivity(new Intent(this, MainActivity.class)
+                startActivity(new Intent(this, MainActivity.class).putExtra("home", true)   // la página cierra lo que esté abierto
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             }
             return true;

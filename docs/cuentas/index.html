@@ -164,6 +164,9 @@ body.tv #tabs button.on{box-shadow:0 0 0 4px var(--coral)}
 body.tv #tvHint{display:block;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(42,34,51,.82);color:#fff;font-weight:800;font-size:15px;padding:8px 16px;border-radius:999px;white-space:nowrap;z-index:3}
 body.tv #sync{bottom:60px}
 body.tv #balAmt{font-size:52px}
+body.tv .pane{zoom:1.22;padding-bottom:70px}
+body.tv .tvf{outline:4px solid var(--coral)!important;outline-offset:3px;box-shadow:0 0 0 8px rgba(255,107,107,.22)!important;border-radius:14px;position:relative;z-index:2}
+body.tv .csum .ln{font-size:13px;margin-top:4px;opacity:.95}
 
 /* ---------- Mensajes ---------- */
 #tabs{gap:6px}
@@ -302,7 +305,7 @@ body.tv #balAmt{font-size:52px}
     </div>
     <div id="party">¡Tamos echa'o! 🎉</div>
     <div id="sync">⏳ conectando…</div>
-    <div id="tvHint">◀ ▶ cambiar · ▲ ▼ bajar · OK ver la deuda · Atrás salir</div>
+    <div id="tvHint">▲ ▼ moverse · ◀ ▶ cambiar de sección · OK abrir · Atrás salir</div>
   </div>
 
   <div id="tabs">
@@ -1080,6 +1083,12 @@ const esPerro = it => {
 };
 const fechaCorta = f => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ""); return x ? `${+x[3]} ${MESES[+x[2] - 1]}` : ""; };
 // Reparte el impuesto solo entre lo que paga impuesto (en Walmart, lo que NO tiene "F").
+// Qué es solo de Yoan en un recibo ya guardado: lo marcado "(solo Yoan)", lo que tenga de:"yoan", o cosas de las perras
+const soloYoan = it => it.de === "yoan" || (it.de !== "casa" && (/\(solo yoan\)/i.test(it.n || "") || esPerro(it) || PERRO_RE.test(String(it.n || ""))));
+function recSplit(r) {
+  if (!r.items || !r.items.length) { const t = round2(Number(r.total) || 0); return { total: t, yoan: 0, casa: t, perro: false }; }
+  return splitRec({ total: r.total, tax: r.tax, items: r.items.map(i => Object.assign({}, i, { de: soloYoan(i) ? "yoan" : "casa" })) });
+}
 function splitRec(R) {
   const items = R.items || [], sumP = a => a.reduce((s, i) => s + (Number(i.p) || 0), 0);
   const all = sumP(items), total = round2(Number(R.total) || all);
@@ -1550,17 +1559,20 @@ function renderCompras() {
       const row = el("button", "prow"); row.type = "button";
       row.appendChild(el("div", "pic", iconFor(it)));
       const a = el("div", "pn"); a.append(el("div", "t", it.n), el("div", "s", `${niceDate(r.fecha)} · ${r.tienda} · ${it.c}`));
-      const b = el("div", "pp"); b.append(el("div", "t", money(it.p)), el("div", "s", "mitad " + money(it.p / 2)));
+      const b = el("div", "pp"); b.append(el("div", "t", money(it.p)), el("div", "s", soloYoan(it) ? "solo Yoan" : "mitad " + money(it.p / 2)));
       row.append(a, b); row.onclick = () => openReceipt(r, i); box.appendChild(row);
     }
     return;
   }
 
   // ----- resumen
-  const tot = recs.reduce((s, r) => s + r.total, 0), pend = recs.filter(r => r.estado === "pendiente").length;
+  // Cada recibo se reparte como de verdad: lo de la casa a medias y lo que es solo de Yoan (las perras, etc.) completo para él
+  const sp = recs.map(recSplit), tot = round2(sp.reduce((s, x) => s + x.total, 0)), casa = round2(sp.reduce((s, x) => s + x.casa, 0)), yo = round2(sp.reduce((s, x) => s + x.yoan, 0));
+  const pend = recs.filter(r => r.estado === "pendiente").length;
   const sum = el("div", "csum");
-  sum.append(el("div", "t", `${recs.length} recibos · ${recs.reduce((s, r) => s + r.items.length, 0)} productos`),
-    el("div", "s", `Gastado: ${money(tot)} · A cada uno: ${money(tot / 2)}`));
+  sum.append(el("div", "t", `${recs.length} recibos · ${recs.reduce((s, r) => s + r.items.length, 0)} productos · ${money(tot)}`),
+    el("div", "s", `👉 A Yoan le toca ${money(casa / 2 + yo)} · a la Tía ${money(casa / 2)}`),
+    el("div", "s ln", `🏠 De la casa ${money(casa)} (a medias: ${money(casa / 2)} cada uno)${yo ? ` · 🐶 Solo de Yoan ${money(yo)}` : ""}`));
   if (pend) sum.append(el("div", "warn", `⏳ ${pend} ${pend === 1 ? "recibo falta" : "recibos faltan"} por sumar a la cuenta`));
   box.appendChild(sum);
 
@@ -1568,7 +1580,8 @@ function renderCompras() {
     const card = el("div", "rcard" + (r.estado === "pendiente" ? " pend" : ""));
     const head = el("div", "rh");
     const l = el("div"); l.append(el("div", "t", `🧾 ${r.tienda}`), el("div", "s", `${niceDate(r.fecha)} · ${r.items.length} productos`));
-    const rt = el("div", "rr"); rt.append(el("div", "t", money(r.total)), el("div", "s", "mitad " + money(r.total / 2)));
+    const rs = recSplit(r), rt = el("div", "rr");
+    rt.append(el("div", "t", money(r.total)), el("div", "s", rs.yoan ? `${rs.casa ? "casa " + money(rs.casa / 2) + " c/u · " : ""}🐶 Yoan ${money(rs.yoan)}` : "mitad " + money(r.total / 2)));
     head.append(l, rt); card.appendChild(head);
     const chip = el("div", "chip " + r.estado, r.estado === "cuenta" ? `✅ En la cuenta${r.pago ? " · lo pagó " + WHO_NAME[r.pago] : ""}` : r.estado === "nota" ? "📝 Ya estaba en la cuenta" : "⏳ Falta sumarlo a la cuenta");
     card.appendChild(chip);
@@ -1581,7 +1594,7 @@ function renderCompras() {
     acts.append(v3, tg); card.appendChild(acts);
 
     if (r.estado === "pendiente") {
-      card.appendChild(el("div", "q", "¿Quién pagó este recibo? (se divide a la mitad)"));
+      card.appendChild(el("div", "q", rs.yoan ? `¿Quién pagó este recibo? (lo de la casa a medias; ${money(rs.yoan)} es solo de Yoan)` : "¿Quién pagó este recibo? (se divide a la mitad)"));
       const pb = el("div", "racts");
       for (const [p, t] of [["yoan", "🧔 Yoan"], ["arelis", "👩 La Tía"]]) { const b = el("button", "pay", t); b.type = "button"; b.onclick = () => payRecibo(r, p, b); pb.appendChild(b); }
       const ya = el("button", "", "📝 Ya estaba"); ya.type = "button"; ya.onclick = () => setRecibo(r, { estado: "nota" }); pb.appendChild(ya);
@@ -1599,7 +1612,7 @@ function renderCompras() {
         const row = el("button", "irow"); row.type = "button";
         row.appendChild(el("div", "pic", iconFor(it)));
         const a = el("div", "pn"); a.append(el("div", "t", it.n), el("div", "s", it.c));
-        const b = el("div", "pp"); b.append(el("div", "t", money(it.p)), el("div", "s", "mitad " + money(it.p / 2)));
+        const b = el("div", "pp"); b.append(el("div", "t", money(it.p)), el("div", "s", soloYoan(it) ? "solo Yoan" : "mitad " + money(it.p / 2)));
         row.append(a, b); row.onclick = () => openReceipt(r, i); list.appendChild(row);
       });
       const ft = el("div", "ifoot");
@@ -1620,10 +1633,16 @@ async function setRecibo(r, upd) {
 async function payRecibo(r, pago, btn) {
   if (btn) btn.disabled = true;
   try {
-    const row = await api("add", { mov: { fecha: r.fecha, desc: `${r.tienda} (recibo del ${niceDate(r.fecha)})`, monto: r.total, tipo: "medias", pago, cat: "🛒", por: S.yo } });
-    S.movs.push(row); afterChange([{ d: row }]);
+    const s = recSplit(r), lo = s.perro ? "lo de las perras" : "lo de Yoan";
+    const row = await api("add", { mov: { fecha: r.fecha, desc: (s.yoan ? `${r.tienda} ${fechaCorta(r.fecha)}: lo de la casa (a medias, sin ${lo})` : `${r.tienda} (recibo del ${niceDate(r.fecha)})`).slice(0, 80), monto: s.yoan ? s.casa : r.total, tipo: "medias", pago, cat: "🛒", por: S.yo } });
+    S.movs.push(row); const ch = [{ d: row }];
+    if (s.yoan && pago === "arelis") {   // la Tía pagó también lo que es solo de Yoan: él se lo debe completo
+      const r2 = await api("add", { mov: { fecha: r.fecha, desc: `${s.perro ? "🐶 " : ""}${r.tienda} ${fechaCorta(r.fecha)}: ${lo} (solo Yoan)`.slice(0, 80), monto: s.yoan, tipo: "completo", pago: "arelis", cat: s.perro ? "🐶" : "🧾", por: S.yo } });
+      S.movs.push(r2); ch.push({ d: r2 });
+    }
+    afterChange(ch);
     await setRecibo(r, { estado: "cuenta", pago, mov_id: row.id });
-    toast(`✅ Sumado: ${money(r.total / 2)} a cada uno`);
+    toast(s.yoan ? `✅ Casa: ${money(s.casa / 2)} cada uno · ${s.perro ? "🐶" : "🧔"} ${money(s.yoan)} solo Yoan` : `✅ Sumado: ${money(r.total / 2)} a cada uno`);
   } catch (e) { writeErr(e); if (btn) btn.disabled = false; }
 }
 async function unRecibo(r, btn) {
@@ -2118,12 +2137,53 @@ if (TVMODE) {
     if ($("#rv").classList.contains("on") && RV.three) { if (k === "ArrowUp") RV.three.y -= 0.35; if (k === "ArrowDown") RV.three.y += 0.35; RV.three.auto = false; return; }
     const sheetOpen = document.querySelector(".sheet2.on");
     if (sheetOpen) { const s = sheetOpen.querySelector(".in"); if (k === "ArrowDown") s.scrollTop += 160; else if (k === "ArrowUp") s.scrollTop -= 160; else if (k === "Enter") window.ccBack(); return; }
-    const i = Math.max(0, TV_TABS.indexOf(S.tab));
-    if (k === "ArrowRight") showTab(TV_TABS[(i + 1) % TV_TABS.length]);
-    else if (k === "ArrowLeft") showTab(TV_TABS[(i + TV_TABS.length - 1) % TV_TABS.length]);
-    else if (k === "ArrowDown" || k === "ArrowUp") { const p = document.querySelector(".pane.on"); if (p) p.scrollTop += (k === "ArrowDown" ? 1 : -1) * p.clientHeight * 0.6; }
-    else if (k === "Enter") openDeudas();
+    tvNav(k);
   });
+}
+// ▲▼ pasan de fila en fila de botones (con un marco de color), ◀▶ entre botones de la misma fila o de sección, OK aprieta el marcado
+let tvEl = null, tvPos = -1;
+// Cuando la lista se redibuja sola (llegan datos nuevos), el marco vuelve a su lugar
+function tvRemark() { if (!TVMODE || tvPos < 0 || (tvEl && tvEl.isConnected)) return; const it = tvItems(); tvEl = it[Math.min(tvPos, it.length - 1)] || null; if (tvEl) tvEl.classList.add("tvf"); }
+for (const f of ["renderCompras", "renderBills", "renderHist"]) if (typeof window[f] === "function") { const o = window[f]; window[f] = function () { const r = o.apply(this, arguments); tvRemark(); return r; }; }
+function tvItems() {
+  const p = document.querySelector(".pane.on"); if (!p) return [];
+  return [...p.querySelectorAll("button, a[href]")].filter(b => !b.disabled && b.offsetParent && !b.classList.contains("undo") && b.id !== "cAdd");
+}
+function tvMark(b) {
+  if (tvEl) tvEl.classList.remove("tvf");
+  tvEl = b || null;
+  if (!tvEl) { tvPos = -1; const p = document.querySelector(".pane.on"); if (p) p.scrollTop = 0; return; }
+  tvPos = tvItems().indexOf(tvEl);
+  tvEl.classList.add("tvf"); tvEl.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function tvNav(k) {
+  const items = tvItems();
+  if (tvEl && !items.includes(tvEl)) { tvEl = tvPos >= 0 && items.length ? items[Math.min(tvPos, items.length - 1)] : null; if (tvEl) tvEl.classList.add("tvf"); }   // la lista se redibujó: sigue desde el mismo lugar
+  const i = tvEl ? items.indexOf(tvEl) : -1;
+  const row = b => Math.round(b.getBoundingClientRect().top / 14);
+  if (k === "ArrowDown" || k === "ArrowUp") {
+    if (!items.length) { const p = document.querySelector(".pane.on"); if (p) p.scrollTop += (k === "ArrowDown" ? 1 : -1) * p.clientHeight * 0.6; return; }
+    if (i < 0) { if (k === "ArrowDown") tvMark(items[0]); return; }
+    const d = k === "ArrowDown" ? 1 : -1; let j = i;
+    do j += d; while (items[j] && row(items[j]) === row(items[i]));   // salta a la siguiente fila
+    if (j < 0) return tvMark(null);                                     // arriba del todo: suelta el marco
+    if (j >= items.length) return;
+    if (d < 0) while (items[j - 1] && row(items[j - 1]) === row(items[j])) j--;   // al subir, empieza por la izquierda
+    return tvMark(items[j]);
+  }
+  if (k === "ArrowRight" || k === "ArrowLeft") {
+    const d = k === "ArrowRight" ? 1 : -1, n = items[i + d];
+    if (i >= 0 && n && row(n) === row(items[i])) return tvMark(n);       // otro botón de la misma fila
+    const t = Math.max(0, TV_TABS.indexOf(S.tab));
+    tvMark(null); showTab(TV_TABS[(t + d + TV_TABS.length) % TV_TABS.length]); tvMark(null);
+    return;
+  }
+  if (k === "Enter") {
+    if (!tvEl) return openDeudas();
+    const pos = items.indexOf(tvEl); tvEl.click();
+    // si la lista se redibujó (ej. "Ver productos"), deja el marco en el mismo lugar
+    setTimeout(() => { if (tvEl && !tvEl.isConnected) { const it2 = tvItems(); tvEl = null; tvMark(it2[Math.min(pos, it2.length - 1)] || null); } }, 80);
+  }
 }
 // Atrás desde la tele: primero cierra lo que esté abierto aquí; si no hay nada, la tele vuelve a las cámaras
 window.ccBack = () => {

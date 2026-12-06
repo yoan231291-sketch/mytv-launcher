@@ -239,7 +239,11 @@ public class MainActivity extends Activity {
     }
     // Poca memoria: soltamos caché del WebView
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) web.freeMemory(); }
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); readIdle(i); if (offline) load(); }
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i); readIdle(i); if (offline) load();
+        // Botón Home del control con MyTV ya abierto: la página cierra lo que tenga encima (Cuentas, QR, menús) y vuelve al fondo
+        if (i != null && i.getBooleanExtra("home", false)) web.evaluateJavascript("window.tvKey && tvKey('home')", null);
+    }
 
     // ---------- Puente JavaScript ↔ Android ----------
     class Bridge {

@@ -409,6 +409,11 @@ function toast(m) { $('toast').textContent = m; $('toast').classList.add('show')
 // ---------- Control remoto ----------
 // Teclas que manda la app nativa: back, menu, playpause, ff, rew
 window.tvKey = k => {
+  if (k === 'home') {   // botón Home del control: cierra todo y vuelve a la obra de arte
+    if (ccOpen()) { try { $('ccFrame').contentWindow.ccBack && $('ccFrame').contentWindow.ccBack(); } catch (e) { } $('ccTV').classList.remove('open'); try { $('ccFrame').blur(); } catch (e) { } window.focus(); }
+    if ($('wifiQR').classList.contains('open')) hideWifiQR();
+    closeOverlay(); sleepUi(); return;
+  }
   if (ccOpen()) { if (k === 'back' || k === 'menu') cuentasBack(); return; }
   if ($('wifiQR').classList.contains('open')) { hideWifiQR(); return; }
   if (k === 'back') { if (ov) closeOverlay(); else if (isIdle()) wake(); else sleepUi(); return; }
