@@ -14,12 +14,10 @@
   html, body { height:100%; margin:0; background:var(--bg); color:var(--fg); overflow:hidden; }
 
   /* ---------- Obras de arte ---------- */
-  /* Dos capas que se funden. Cada una: la misma obra en miniatura estirada (queda borrosa sola, sin filtros pesados) + la obra completa sin recortar */
+  /* Dos capas que se funden. La obra llena TODA la pantalla (art.js solo trae pinturas casi 16:9, así el recorte es mínimo) */
   .art-layer { position:fixed; inset:0; opacity:0; transition:opacity 2.4s ease; background:#000; overflow:hidden; }
   .art-layer.on { opacity:1; }
-  .art-layer .fill { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.55; }
-  .art-layer .fill + i { position:absolute; inset:0; background:radial-gradient(ellipse at center, rgba(0,0,0,.15), rgba(0,0,0,.6)); }
-  .art-layer .pic { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scale(1); }
+  .art-layer .pic { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scale(1); }
   .art-layer.on .pic { animation:drift 70s linear forwards; }
   @keyframes drift { to { transform:scale(1.06); } }
 
@@ -110,8 +108,8 @@
 </head>
 <body>
 
-<div class="art-layer" id="artA"><img class="fill" alt=""><i></i><img class="pic" alt=""></div>
-<div class="art-layer" id="artB"><img class="fill" alt=""><i></i><img class="pic" alt=""></div>
+<div class="art-layer" id="artA"><img class="pic" alt=""></div>
+<div class="art-layer" id="artB"><img class="pic" alt=""></div>
 <div class="shade"></div>
 <div id="caption"><div class="t" id="capT"></div><div class="a" id="capA"></div></div>
 
@@ -370,8 +368,8 @@ async function showArt(pos, tries = 0) {
   artBusy = true; clearTimeout(artT);
   const n = deck.length; pos = ((pos % n) + n) % n;
   if (pos === 0 && artPos === n - 1) deck = shuffle(deck);   // terminó la vuelta: nuevo orden
-  const w = ART[deck[pos]], big = iiif(w[0], 1686), small = iiif(w[0], 48);
-  try { await loadImg(big, 25000); await loadImg(small, 10000).catch(() => {}); }
+  const w = ART[deck[pos]], big = iiif(w[0], 1686);
+  try { await loadImg(big, 25000); }
   catch (e) {
     log('obra no cargó', w[0], e.message); artBusy = false;
     if (tries < 5) return showArt(pos + 1, tries + 1);   // salta a la siguiente
@@ -379,7 +377,7 @@ async function showArt(pos, tries = 0) {
   }
   artPos = pos; store.set('artDeck', deck); store.set('artPos', artPos);
   const back = front === 'artA' ? 'artB' : 'artA', L = $(back);
-  L.querySelector('.fill').src = small; const pic = L.querySelector('.pic'); pic.src = big;
+  const pic = L.querySelector('.pic'); pic.src = big;
   pic.style.animation = 'none'; void pic.offsetWidth; pic.style.animation = '';   // reinicia el acercamiento lento
   L.classList.add('on'); $(front).classList.remove('on'); front = back;
   showCaption(9000); artBusy = false;
