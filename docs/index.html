@@ -349,7 +349,8 @@ window.toggleMosaic = () => artStep(1);         // botón viejo del control ("Re
 // ---------- Obras de arte que cambian solas ----------
 // Orden barajado y guardado: recorre todas las obras sin repetir hasta terminar la vuelta.
 const ART_MS = 60e3;                             // una obra por minuto
-const iiif = (id, w) => `https://www.artic.edu/iiif/2/${id}/full/${w},/0/default.jpg`;
+// AIC: hasta 1686 px de ancho · NGA: 1920 px de ancho
+const iiif = (id, w) => id.startsWith('nga:') ? `https://api.nga.gov/iiif/${id.slice(4)}/full/1920,/0/default.jpg` : `https://www.artic.edu/iiif/2/${id}/full/${w},/0/default.jpg`;
 let deck = store.get('artDeck', null), artPos = store.get('artPos', 0), artT = null, artBusy = false, front = 'artA', capT;
 if (!Array.isArray(deck) || deck.length !== ART.length) deck = shuffle(ART.map((_, i) => i));
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }

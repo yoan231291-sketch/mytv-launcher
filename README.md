@@ -1,6 +1,6 @@
 # MyTV Launcher
 
-Launcher para Fire TV / Android TV con **obras de arte de fondo que cambian solas** (pinturas de dominio público del Art Institute of Chicago) y acceso directo a Stremio, Netflix, Disney+, YouTube, Apple TV y Prime Video.
+Launcher para Fire TV / Android TV con **obras de arte de fondo que cambian solas** (pinturas de dominio público del Art Institute of Chicago y la National Gallery of Art de Washington) y acceso directo a Stremio, Netflix, Disney+, YouTube, Apple TV y Prime Video.
 
 ```
 docs/            → la interfaz (GitHub Pages)  https://yoan231291-sketch.github.io/mytv-launcher/
