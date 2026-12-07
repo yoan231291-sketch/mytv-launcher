@@ -32,7 +32,7 @@ public class HomeWatcherService extends AccessibilityService {
         if (now < allowUntil || now - lastLaunch < 1500) return;
         lastLaunch = now; android.util.Log.i("MyTV", "inicio de Amazon detectado: abriendo MyTV");
         cover.show();
-        startActivity(new Intent(this, MainActivity.class)
+        startActivity(new Intent(this, MainActivity.class).putExtra("home", true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
@@ -82,7 +82,7 @@ public class HomeWatcherService extends AccessibilityService {
                     lastLaunch = now;
                     android.util.Log.i("MyTV", "inicio de Amazon al frente (revisión): abriendo MyTV");
                     cover.show();
-                    startActivity(new Intent(HomeWatcherService.this, MainActivity.class)
+                    startActivity(new Intent(HomeWatcherService.this, MainActivity.class).putExtra("home", true)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
                 }
             } catch (Exception ignored) { }
