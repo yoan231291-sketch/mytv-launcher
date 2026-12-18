@@ -8,9 +8,9 @@ h1{font-weight:300;font-size:5vh;margin:0 0 1vh}p{color:#9aa3b2;margin:0 0 3vh;f
 <h1>Sin conexión a internet</h1><p>MyTV vuelve sola cuando regrese el internet. Mientras, puedes abrir tus apps.</p>
 <div id="l"></div>
 <script>
-var A=[['Stremio','com.stremio.one'],['Netflix','com.netflix.ninja'],['Disney+','com.disney.disneyplus'],['YouTube','com.amazon.firetv.youtube,com.google.android.youtube.tv'],['Apple TV','com.apple.atve.amazon.appletv'],['Prime Video','com.amazon.firebat,com.amazon.avod'],['Ajustes','']],f=0;
+var A=[['Stremio','com.stremio.one'],['Netflix','com.netflix.ninja'],['Disney+','com.disney.disneyplus'],['YouTube','com.amazon.firetv.youtube,com.google.android.youtube.tv'],['Apple TV','com.apple.atve.amazon.appletv'],['Prime Video','com.amazon.firebat,com.amazon.avod'],['Red y Wi-Fi','#net'],['Ajustes','']],f=0;
 var l=document.getElementById('l');A.forEach(function(a,i){var d=document.createElement('div');d.className='a'+(i?'':' on');d.textContent=a[0];l.appendChild(d)});
 function r(){[].forEach.call(l.children,function(d,i){d.className='a'+(i==f?' on':'')})}
-function go(){var a=A[f];if(!window.AndroidTV)return;a[1]?AndroidTV.launch(a[1]):AndroidTV.openSettings()}
+function go(){var a=A[f];if(!window.AndroidTV)return;if(a[1]=="#net"){if(!(AndroidTV.openSetting&&AndroidTV.openSetting('com.amazon.tv.settings.v2/.tv.network.NetworkActivity')))AndroidTV.openSettings();return}a[1]?AndroidTV.launch(a[1]):AndroidTV.openSettings()}
 document.onkeydown=function(e){if(e.key=='ArrowDown'&&f<A.length-1)f++;else if(e.key=='ArrowUp'&&f>0)f--;else if(e.key=='Enter')go();r();e.preventDefault()};
 </script></body></html>
