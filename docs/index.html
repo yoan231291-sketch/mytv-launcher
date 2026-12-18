@@ -332,7 +332,7 @@ function cuentasCmd(id) {
   $('ccTV').classList.add('open'); document.body.classList.remove('idle'); clearTimeout(idleT);
   setTimeout(() => { try { f.focus(); f.contentWindow.focus(); } catch (e) { } }, 500);
 }
-function cuentasBack() {   // Atrás: primero cierra lo abierto dentro de Cuentas; si no hay nada, vuelve a las cámaras
+function cuentasBack() {   // Atrás: primero cierra lo abierto dentro de Cuentas; si no hay nada, vuelve a la obra de arte
   let used = false; try { const w = $('ccFrame').contentWindow; used = !!(w.ccBack && w.ccBack()); } catch (e) { }
   if (!used) { $('ccTV').classList.remove('open'); try { $('ccFrame').blur(); window.focus(); } catch (e) { } wake(); }
 }

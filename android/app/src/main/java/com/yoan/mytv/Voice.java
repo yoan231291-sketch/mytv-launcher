@@ -41,9 +41,6 @@ final class Voice {
         // navegación
         if (t.matches("^(ve al |ir al |vuelve al )?(inicio|casa|home|go home)$")) return new Plan("Inicio", new String[]{"home", ""});
         if (t.matches("^(atras|regresa|vuelve|go back|back)$")) return new Plan("Atrás", new String[]{"back", ""});
-        // ciudades / cámaras
-        m = Pattern.compile("\\b(?:camara|ciudad|camera|city)(?: de| en| of)? (.+)$").matcher(t);
-        if (m.find()) { String id = city(m.group(1), citiesCsv); if (id != null) return new Plan("Cámara de " + m.group(1), new String[]{"city", id}); }
         // buscar en YouTube
         m = Pattern.compile("^(?:busca|buscar|search|search for|pon|ponme|reproduce|play|quiero ver|muestrame)(?: (?:videos? de|musica de|la cancion|el video de))? (.+?) (?:en|on) youtube$").matcher(t);
         if (m.find()) return new Plan("Buscando en YouTube: " + m.group(1), new String[]{"text_yt", m.group(1)});
@@ -53,8 +50,6 @@ final class Voice {
             String target = m.group(1);
             String pkg = app(target, appsJson);
             if (pkg != null) return new Plan("Abriendo " + target, new String[]{"app", pkg});
-            String id = city(target, citiesCsv);
-            if (id != null) return new Plan("Cámara de " + target, new String[]{"city", id});
             if (!t.startsWith("abre") && !t.startsWith("open")) return new Plan("Buscando en YouTube: " + target, new String[]{"text_yt", target});
         }
         m = Pattern.compile("^(?:busca|buscar|search|search for) (.+)$").matcher(t);

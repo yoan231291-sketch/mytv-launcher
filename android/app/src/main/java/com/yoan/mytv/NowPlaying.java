@@ -44,7 +44,7 @@ final class NowPlaying {
     }
 
     private static String label(Context c, String pkg) {
-        if (pkg.equals(c.getPackageName())) return "MyTV (cámaras)";
+        if (pkg.equals(c.getPackageName())) return "MyTV (arte)";
         try { PackageManager pm = c.getPackageManager(); ApplicationInfo ai = pm.getApplicationInfo(pkg, 0); return pm.getApplicationLabel(ai).toString(); }
         catch (Exception e) { return pkg; }
     }
